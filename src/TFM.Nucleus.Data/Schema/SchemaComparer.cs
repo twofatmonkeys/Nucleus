@@ -206,13 +206,13 @@ namespace TFM.Nucleus.Data.Schema
             dialect.PhysicalName(IndexNaming.TableIndexName(table, index));
 
         // The keys in order, all ascending, then the included columns in any order. A unique index
-        // is filtered to rows whose keys are all non-null, so a matching unique index has a filter
-        // and a plain one has none, as for a column's index.
+        // is filtered to rows whose keys are all non-null where the dialect filters them, so a
+        // matching unique index has a filter there and any other has none, as for a column's index.
         private static bool TableIndexMatches(TableSchema table, TableIndexSchema index, IEnumerable<CatalogIndex> columns, ISchemaDialect dialect)
         {
             var comparer = dialect.IdentifierComparer;
             var rows = columns.ToList();
-            if (rows.Any(r => r.IsUnique != index.Unique || r.HasFilter != index.Unique || r.IsDescending || (!r.IsIncluded && !r.NullsSortLow)))
+            if (rows.Any(r => r.IsUnique != index.Unique || r.HasFilter != (index.Unique && dialect.FiltersUniqueIndexes) || r.IsDescending || (!r.IsIncluded && !r.NullsSortLow)))
                 return false;
             var keys = rows.Where(r => !r.IsIncluded).OrderBy(r => r.KeyOrdinal).Select(r => r.ColumnName).ToList();
             var included = rows.Where(r => r.IsIncluded).Select(r => r.ColumnName).ToList();
@@ -253,12 +253,13 @@ namespace TFM.Nucleus.Data.Schema
         public static string PhysicalIndexName(TableSchema table, ColumnSchema column, ISchemaDialect dialect) =>
             dialect.PhysicalName(IndexNaming.ColumnIndexName(table, column));
 
-        // A unique index is filtered to non-null keys, so a matching unique index has a filter
-        // and a plain one has none.
+        // A unique index is filtered to non-null keys where the dialect filters them
+        // (ISchemaDialect.FiltersUniqueIndexes), so a matching unique index has a filter there
+        // and any other index has none.
         private static bool ColumnIndexMatches(ColumnSchema col, CatalogIndex existing, ISchemaDialect dialect) =>
             dialect.IdentifierComparer.Equals(existing.ColumnName, dialect.PhysicalName(col.ColumnName)) &&
             existing.IsUnique == col.Unique &&
-            existing.HasFilter == col.Unique &&
+            existing.HasFilter == (col.Unique && dialect.FiltersUniqueIndexes) &&
             existing.IsDescending == col.IndexDescending &&
             existing.NullsSortLow;
     }

@@ -163,8 +163,10 @@ $nucleus$",
             $"UPDATE {TableName(table.TableName)} SET {Quote(TableSchema.TimestampColumn)} = clock_timestamp() WHERE {Quote(TableSchema.TimestampColumn)} IS NULL";
 
         /// <summary>
-        /// A plain or unique index on one column. A unique index is filtered to non-null keys,
-        /// as on SQL Server, so the schema check reads the same shape back on both engines.
+        /// A plain or unique index on one column. A unique index is not filtered to non-null
+        /// keys as SQL Server's is: PostgreSQL already treats nulls as different from each other,
+        /// so several rows may hold a null, and a whole index serves an order where a filtered
+        /// one serves only a query that leaves the nulls out too.
         /// </summary>
         public SchemaStatement CreateIndex(TableSchema table, ColumnSchema column)
         {
@@ -172,10 +174,10 @@ $nucleus$",
                 throw new ArgumentException($"Column '{column.ColumnName}' does not carry a column index.", nameof(column));
             var name = Quote(IndexNaming.ColumnIndexName(table, column));
             var key = $"({Quote(column.ColumnName)} {(column.IndexDescending ? DescendingKey : AscendingKey)})";
-            return column.Unique
-                ? $"CREATE UNIQUE INDEX {name} ON {TableName(table.TableName)} {key} WHERE {Quote(column.ColumnName)} IS NOT NULL"
-                : $"CREATE INDEX {name} ON {TableName(table.TableName)} {key}";
+            return $"CREATE {(column.Unique ? "UNIQUE INDEX" : "INDEX")} {name} ON {TableName(table.TableName)} {key}";
         }
+
+        public bool FiltersUniqueIndexes => false;
 
         // An index key places a null below every value, as every ordered read does
         // (PostgresQueryRenderer.OrderTerm). PostgreSQL's own default places it above, and an
@@ -190,16 +192,15 @@ $nucleus$",
 
         /// <summary>
         /// A [TableIndex] index: its keys ascending, then its included columns (PostgreSQL 11 and
-        /// later). A unique one is filtered to rows whose keys are all non-null, as on SQL Server.
+        /// later). A unique one is not filtered: a row with a null key differs from every other
+        /// row to PostgreSQL, which is what the filter gives on SQL Server.
         /// </summary>
         public SchemaStatement CreateTableIndex(TableSchema table, TableIndexSchema index)
         {
             var keys = string.Join(", ", index.Keys.Select(k => $"{Quote(k.ColumnName)} {AscendingKey}"));
             var include = index.Include.Count == 0 ? "" : $" INCLUDE ({string.Join(", ", index.Include.Select(c => Quote(c.ColumnName)))})";
             var target = $"{Quote(IndexNaming.TableIndexName(table, index))} ON {TableName(table.TableName)} ({keys}){include}";
-            return index.Unique
-                ? $"CREATE UNIQUE INDEX {target} WHERE {string.Join(" AND ", index.Keys.Select(k => $"{Quote(k.ColumnName)} IS NOT NULL"))}"
-                : $"CREATE INDEX {target}";
+            return $"CREATE {(index.Unique ? "UNIQUE INDEX" : "INDEX")} {target}";
         }
 
         public bool IsDuplicateKeyOnIndexBuild(Exception exception) => PostgresErrors.TryGetUniqueViolation(exception, out _);

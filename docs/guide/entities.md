@@ -98,8 +98,10 @@ has the table of renames.
 
 ### Unique columns
 
-`Unique` creates a unique index named `UQ_<table>_<column>`, filtered to rows where the column is
-not null. Any number of rows may leave the column NULL; every non-null value must be distinct.
+`Unique` creates a unique index named `UQ_<table>_<column>`. Any number of rows may leave the
+column NULL; every non-null value must be distinct. On SQL Server and SQLite the index is
+filtered to rows where the column is not null; on PostgreSQL it is whole, because nulls already
+differ from each other there, and so it also serves an `OrderBy` on the column.
 
 - Setting `Indexed` as well does not add a second index, and `IndexDescending` applies to whichever
   index is created.
@@ -193,9 +195,10 @@ over a large table blocks writes to the table while it builds, and the time it t
 **Unique indexes.** `Unique = true` makes the keys a unique rule taken together, the several-column
 form of a column's `Unique`, as `SessionPath` is above. No two rows may share every key value.
 
-- The index is filtered to rows whose keys are all non-null
-  (`WHERE [SessionId] IS NOT NULL AND [Path] IS NOT NULL`), so a row with any key left null is not
-  constrained. `Include` can be used with it.
+- A row with any key left null is not constrained. On SQL Server and SQLite the index is
+  filtered to rows whose keys are all non-null
+  (`WHERE [SessionId] IS NOT NULL AND [Path] IS NOT NULL`); PostgreSQL gives the same without a
+  filter. `Include` can be used with it.
 - A write that breaks it throws a [`UniqueViolationException`](saving.md#unique-violations) naming
   the entity and the index.
 - Turning `Unique` on or off drops and creates the index again, never the table. Existing

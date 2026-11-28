@@ -84,6 +84,15 @@ namespace TFM.Nucleus.Data.Providers
         bool SupportsIncludedColumns => true;
 
         /// <summary>
+        /// True for a dialect that filters a unique index to rows whose keys are all non-null, so
+        /// that several rows may hold a null key. False for an engine whose unique indexes already
+        /// treat nulls as different from each other and which uses a filtered index for an order
+        /// only when the query leaves the same rows out: its unique indexes are created whole, and
+        /// the schema check expects no filter on them.
+        /// </summary>
+        bool FiltersUniqueIndexes => true;
+
+        /// <summary>
         /// True for a dialect whose indexes on a soft-deletable table carry the soft-delete flag as
         /// a non-key column, so the engine can tell a live row from the index alone. A read of live
         /// rows through such an index then visits only the rows it returns, where it otherwise

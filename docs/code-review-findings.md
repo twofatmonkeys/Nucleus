@@ -655,8 +655,19 @@ reads 2,004 pages because the test data holds 2,000 rows with a NULL key, which 
 
 - A deep page still visited every row it skipped (the 50,000 rows above). Eased next: see "A deep
   ordered page on PostgreSQL visited every row it skipped".
-- **Open: a `Unique` column's index serves no order.** It is filtered to non-null values, and
-  PostgreSQL uses a partial index only for a query that excludes the same rows.
+- **Fixed: a `Unique` column's index served no order.** It was filtered to non-null values, as
+  SQL Server's must be to let several rows hold a null, and PostgreSQL uses a partial index only
+  for a query that excludes the same rows. PostgreSQL's unique indexes already treat nulls as
+  different from each other, so its unique column and `[TableIndex]` indexes are now created
+  whole (`ISchemaDialect.FiltersUniqueIndexes` is false there, and `SchemaComparer` expects no
+  filter), and a filtered one is replaced at the next start. Measured on 100,000 rows with 2,000
+  null keys, a first page of 50 live rows, median of 7: descending 19.3 ms and 20,090 pages to
+  0.27 ms and 67; ascending 18.4 ms to 3.7 ms and 2,018 pages (the 2,000 nulls sort first and
+  tie). The index grew from 709 pages to 715. Cover: `UniqueIndexFilterTests`, the PostgreSQL
+  DDL goldens, `Postgres\PostgresUniqueIndexOrderTests`.
+- **Open: SQLite has the same limit.** Its unique indexes are filtered the same way and its
+  planner sorts for an order over one (`SCAN` and a temporary b-tree, where a whole index gives
+  `SCAN USING INDEX`; SQLite 3.49). The same change would fix it; not built.
 
 Cover: `IndexNullOrderTests`, the PostgreSQL DDL goldens, and `Postgres\PostgresIndexNullOrderTests`,
 which remakes an index the old way and holds the check to calling it not current and a start to

@@ -3,6 +3,19 @@
 What changed in behaviour, newest first, one section per piece of work. When upgrading, read down
 from the top until you reach a section you have already taken.
 
+## PostgreSQL: unique indexes are no longer filtered to non-null keys
+
+- **Every `Unique` column index and unique `[TableIndex]` index is rebuilt at the first start
+  after upgrading**, on PostgreSQL only: dropped and created again without its
+  `WHERE ... IS NOT NULL`. The time and the locks are in proportion to the table, and the column
+  is not held unique between the drop and the create.
+- **A deployment with `ReadOnlySchema` does not start until they are rebuilt.** Its log names
+  each index that is not current.
+- **What is enforced is unchanged:** any number of rows may hold a null, and non-null values
+  must differ.
+- **What it buys:** an `OrderBy` on a `Unique` column uses its index. A first page of 50 over
+  100,000 rows took 0.27 ms where it took 19 ms.
+
 ## A list in a predicate can be negated
 
 - **`!ids.Contains(x.ID)` is translated**, where it threw `NotSupportedException`: on loads, row

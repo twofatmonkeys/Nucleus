@@ -1510,6 +1510,7 @@
                 "  TFM.Nucleus.Data.Providers.IQueryRenderer::public abstract System.String Select(TFM.Nucleus.Data.Queries.SelectQuery, System.Boolean)",
                 "  TFM.Nucleus.Data.Providers.IQueryRenderer::public abstract System.String Update(TFM.Nucleus.Data.Queries.UpdateQuery)",
                 "  TFM.Nucleus.Data.Providers.IQueryRenderer::public virtual System.Boolean BindsAsList(TFM.Nucleus.Data.IQueryParameter)",
+                "  TFM.Nucleus.Data.Providers.ISchemaDialect::System.Boolean FiltersUniqueIndexes { get; }",
                 "  TFM.Nucleus.Data.Providers.ISchemaDialect::System.Boolean ForeignKeysInline { get; }",
                 "  TFM.Nucleus.Data.Providers.ISchemaDialect::System.Boolean HasClusterIdColumn { get; }",
                 "  TFM.Nucleus.Data.Providers.ISchemaDialect::System.Boolean IndexesCarrySoftDeleteFlag { get; }",
