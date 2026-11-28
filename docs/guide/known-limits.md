@@ -78,6 +78,10 @@ finding in [`docs/code-review-findings.md`](../code-review-findings.md), which h
   non-null values, and PostgreSQL uses such an index only for a query that leaves the nulls out
   too, so the rows are sorted for every such read. `Indexed` beside `Unique` changes nothing:
   the column still gets the one unique index.
+- **A deep page costs in proportion to the rows it skips.** On PostgreSQL a page 50,000 rows deep
+  by an indexed column took 49 ms where a first page took 0.3 ms, because each row passed is
+  visited. A feed that goes deep should page by key: a `Where` on the last value seen, the same
+  `OrderBy`, then `Take`.
 - **A list cannot be negated.** `!ids.Contains(x.ID)` throws `NotSupportedException`.
 - **On SQL Server, a long text list is compared under the database's default collation**, the
   collation its list type was created with. A column given another collation by hand fails the

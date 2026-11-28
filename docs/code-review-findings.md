@@ -646,14 +646,59 @@ Measured on 100,000 rows of about 4 KB, a page of 50 ordered by an indexed colum
 Before, every case read the whole table (20,088 pages) and sorted it. The ascending first page
 reads 2,004 pages because the test data holds 2,000 rows with a NULL key, which sort first and tie.
 
-- **Open: a deep page still visits every row it skips** (the 50,000 rows above), as SQL Server did
-  before key-first paging. A key-first shape for PostgreSQL has not been measured.
+- A deep page still visited every row it skipped (the 50,000 rows above). Eased next: see "A deep
+  ordered page on PostgreSQL visited every row it skipped".
 - **Open: a `Unique` column's index serves no order.** It is filtered to non-null values, and
   PostgreSQL uses a partial index only for a query that excludes the same rows.
 
 Cover: `IndexNullOrderTests`, the PostgreSQL DDL goldens, and `Postgres\PostgresIndexNullOrderTests`,
 which remakes an index the old way and holds the check to calling it not current and a start to
 replacing it.
+
+### A deep ordered page on PostgreSQL visited every row it skipped (November 2026)
+
+With its indexes usable for an order, PostgreSQL still fetched each row an `OFFSET` passed, whole.
+
+- **An ordered page is written key first** (`PostgresQueryRenderer.KeyFirstPage`), as SQL
+  Server's is: the page is cut from the order's columns and ClusterID, and the page's rows are
+  joined back by ClusterID. A page in insertion order is unchanged. Nothing in the schema changes.
+
+Measured on 100,000 rows of about 4 KB, live rows, descending, median of 7:
+
+| Skip | Indexed order, before | Key first | No index, before | Key first |
+|---|---|---|---|---|
+| 0 | 0.24 ms, 63 pages | 0.30 ms, 213 pages | 24.9 ms | 21.3 ms |
+| 50 | 0.42 ms, 118 pages | 0.45 ms, 268 pages | 24.5 ms | 20.0 ms |
+| 1,000 | 2.8 ms, 1,131 pages | 2.6 ms, 1,281 pages | 95.2 ms | 24.1 ms |
+| 50,000 | 88.5 ms, 52,981 pages | 49.4 ms, 20,156 pages | 146.1 ms | 68.4 ms |
+
+- **A page by an indexed column costs about 150 more page reads**, for the join back, and under
+  0.1 ms on a first page. It is level at 1,000 rows and 1.8 times faster at 50,000.
+- An order with no index gains most, up to 4 times, because its sort carries keys and not rows.
+- **Open: a deep page by an indexed column still visits every row it skips**, for its ClusterID
+  and its soft-delete flag. A feed that goes deep should page by key (a `Where` on the last value
+  seen, then `Take`).
+
+**Considered and not built: carrying ClusterID and the soft-delete flag in every index.** It makes
+the cut an index-only scan: the page 50,000 deep took 11.4 ms and 365 pages, and the one at 1,000
+took 0.85 ms. Carrying ClusterID without the flag did nothing for a read of live rows. It was
+built and taken out again for its cost in index size, because an index with included columns
+cannot use PostgreSQL's deduplication of equal keys. Pages of index over 100,000 rows:
+
+| Key | As it is | Carrying ClusterID and the flag |
+|---|---|---|
+| a timestamp, every value different | 276 | 388 (+41%) |
+| a Guid, every value different | 388 | 498 (+28%) |
+| text of 96 characters | 1,623 | 1,732 (+7%) |
+| an integer of 1,000 values | 86 | 388 (4.5 times) |
+
+Every index came to about 31 bytes a row, where an index on a column of few values is a fraction
+of that. A child's index on its parent, and an index on a status or a type, are of that kind, and
+every write pays for them, where a page 50,000 deep is rare. The gain also depended on vacuum:
+with 10% of the rows updated and no vacuum since, the deep page took 17 ms, not 6.
+
+Cover: the four ordered and paged cases in `PostgresGoldens.cs`, and
+`OrderAndPageIntegrationTests`, which runs the new shape.
 
 ### A query could not order or page in the database, and Take was evaluated away (November 2026)
 

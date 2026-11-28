@@ -14,6 +14,10 @@ from the top until you reach a section you have already taken.
 - **What it buys:** an `OrderBy` on an indexed column uses the index, where every ordered read
   scanned and sorted the table. A first page of 50 over 100,000 rows took 0.07 ms and 55 pages
   where it took 21 ms and 20,088. The rows returned and their order are unchanged.
+- **An ordered page is read by key first**, as on SQL Server: the page is cut from the order's
+  columns and `ClusterID`, and its rows are joined back. Nothing is rebuilt for it and the rows
+  and their order are unchanged. A page 50,000 rows deep took 49 ms where it took 88 ms; a first
+  page reads about 150 more pages, for under 0.1 ms.
 
 ## SQL Server: the indexes of a soft-deletable table carry the soft-delete flag
 
