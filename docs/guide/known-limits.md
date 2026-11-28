@@ -82,7 +82,9 @@ finding in [`docs/code-review-findings.md`](../code-review-findings.md), which h
   by an indexed column took 49 ms where a first page took 0.3 ms, because each row passed is
   visited. A feed that goes deep should page by key: a `Where` on the last value seen, the same
   `OrderBy`, then `Take`.
-- **A list cannot be negated.** `!ids.Contains(x.ID)` throws `NotSupportedException`.
+- **A negated list does not match a row whose column is null.** `!names.Contains(x.Name)` leaves
+  out the rows with no name, as `x.Name != "a"` does, where the same expression over objects in
+  memory would keep them. Add `|| x.Name == null` to keep them.
 - **On SQL Server, a long text list is compared under the database's default collation**, the
   collation its list type was created with. A column given another collation by hand fails the
   query with SQL Server's collation conflict error once the list passes 200 values. Nucleus

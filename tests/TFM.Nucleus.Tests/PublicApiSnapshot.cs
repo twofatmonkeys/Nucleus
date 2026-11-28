@@ -362,6 +362,7 @@
                 "  TFM.Nucleus.Data.Operator::public static const TFM.Nucleus.Data.Operator Like",
                 "  TFM.Nucleus.Data.Operator::public static const TFM.Nucleus.Data.Operator LikeCaseSensitive",
                 "  TFM.Nucleus.Data.Operator::public static const TFM.Nucleus.Data.Operator NotEquals",
+                "  TFM.Nucleus.Data.Operator::public static const TFM.Nucleus.Data.Operator NotIn",
                 "  TFM.Nucleus.Data.Operator::public static const TFM.Nucleus.Data.Operator StartsWith",
                 "  TFM.Nucleus.Data.ServerFunction::TFM.Nucleus.Data.ServerFunctionKind Kind { get; }",
                 "  TFM.Nucleus.Data.ServerFunction::public static TFM.Nucleus.Data.IServerFunction Get(TFM.Nucleus.Data.ServerFunctionKind)",

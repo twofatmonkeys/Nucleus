@@ -441,6 +441,8 @@ namespace TFM.Nucleus.Data
             Operator.LessThan => Operator.GreaterThanOrEqualTo,
             Operator.GreaterThanOrEqualTo => Operator.LessThan,
             Operator.LessThanOrEqualTo => Operator.GreaterThan,
+            Operator.In => Operator.NotIn,
+            Operator.NotIn => Operator.In,
             _ => throw new NotSupportedException($"Operator {op} cannot be negated"),
         };
 

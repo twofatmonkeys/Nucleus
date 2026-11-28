@@ -226,6 +226,9 @@ namespace TFM.Nucleus.Tests
                 // Duplicates and nulls are not values of the list.
                 ["term.in.repeated"] = () => Term(new Parameter("Quantity", new List<int?> { 1, 1, null, 2 }, Operator.In)),
                 ["term.in.empty"] = () => Term(new Parameter("Quantity", new List<int>(), Operator.In)),
+                ["term.notin"] = () => Term(new Parameter("Quantity", new List<int> { 1, 2, 3 }, Operator.NotIn)),
+                ["term.notin.long"] = () => Term(new Parameter("Quantity", Enumerable.Range(0, 201).ToList(), Operator.NotIn)),
+                ["term.notin.empty"] = () => Term(new Parameter("Quantity", new List<int>(), Operator.NotIn)),
                 ["term.equals.null"] = () => Term(new Parameter("Name", null)),
                 ["term.notequals.null"] = () => Term(new Parameter("Name", null, Operator.NotEquals)),
                 ["term.serverfunction"] = () => Term(new Parameter("Name", ServerFunction.CurrentDateTime, Operator.LessThan)),
@@ -247,6 +250,11 @@ namespace TFM.Nucleus.Tests
                 {
                     var ids = new[] { Guid.NewGuid(), Guid.NewGuid() };
                     return Where<TestWidget>(w => ids.Contains(w.ID));
+                },
+                ["where.notin"] = () =>
+                {
+                    var ids = new[] { Guid.NewGuid(), Guid.NewGuid() };
+                    return Where<TestWidget>(w => !ids.Contains(w.ID) && w.Quantity > 1);
                 },
                 ["where.enum"] = () => Where<NullableWidget>(w => w.Kind == WidgetKind.Premium && w.OptionalKind == null),
                 ["where.contains.plain"] = () => Where<TestWidget>(w => w.Name!.Contains("m")),

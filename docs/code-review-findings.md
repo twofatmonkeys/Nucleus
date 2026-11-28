@@ -44,9 +44,13 @@ recorded here so that page's list and this one agree.
 Found by reading the code against a set of requested features. What is left of them; the rest is
 under Fixed ("The database failed was three exception types").
 
-- **A list in a predicate cannot be negated.** `!ids.Contains(x.ID)` throws `NotSupportedException`
-  (`ExpressionParser.NegateOperator` has no NOT IN). Nobody has asked for it; it needs an operator
-  and a rendering on each engine, and a decision on rows whose column is null.
+- **Fixed: a list in a predicate could not be negated.** `!ids.Contains(x.ID)` threw
+  `NotSupportedException`. It is now `Operator.NotIn`, the list's own term negated
+  (`ExpressionParser.NegateOperator`), bound as the list is at any length and written `NOT IN`, or
+  `<> ALL` over a PostgreSQL array. A row whose column is null is not matched, as `!=` does not
+  match it, which is what each engine does and differs from the same expression run in memory.
+  Cover: the `term.notin` and `where.notin` goldens, `ListBindingTests`, and
+  `ListFilterIntegrationTests` (short and long lists, a null column, a delete).
 - **A long list of a type with no list form is still refused** (dates, decimals and mixed types on
   SQL Server; dates on PostgreSQL; decimals and floating-point numbers on SQLite), now by
   `InvalidQueryException` before the command is sent.

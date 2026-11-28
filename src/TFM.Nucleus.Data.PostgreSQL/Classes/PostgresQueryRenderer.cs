@@ -337,6 +337,7 @@ namespace TFM.Nucleus.Data.PostgreSQL
                 case Operator.EqualsIgnoreCase:
                     return $"lower({column}) = lower({Variable(p)})";
                 case Operator.In:
+                case Operator.NotIn:
                     return InCondition(p, column);
             }
             if (!p.UsesVariable && p.Value == null)
@@ -373,16 +374,19 @@ namespace TFM.Nucleus.Data.PostgreSQL
         /// <summary>
         /// The column against the term's values: any element of one array parameter, or IN over a
         /// parameter per value for a list of a type with no array. An empty list matches nothing.
+        /// A negated list is every element differing (or NOT IN), which like any other comparison
+        /// is not true of a null column; negated and empty, every row matches.
         /// </summary>
         private static string InCondition(Parameter p, string column)
         {
+            var negated = p.Operator == Operator.NotIn;
             var count = ParameterBinding.Values(p).Count;
             if (count == 0)
-                return "1 = 0";
+                return negated ? "1 = 1" : "1 = 0";
             if (IsArrayTerm(p))
-                return $"{column} = ANY(@{p.Variable})";
+                return negated ? $"{column} <> ALL(@{p.Variable})" : $"{column} = ANY(@{p.Variable})";
             var references = Enumerable.Range(0, count).Select(i => $"@{ParameterBinding.ElementName(p, i)}");
-            return $"{column} IN ({string.Join(", ", references)})";
+            return $"{column} {(negated ? "NOT IN" : "IN")} ({string.Join(", ", references)})";
         }
 
         private static string RightOperand(Parameter p)

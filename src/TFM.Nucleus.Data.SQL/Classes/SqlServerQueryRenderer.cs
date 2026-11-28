@@ -528,6 +528,7 @@ namespace TFM.Nucleus.Data.SQL
                 case Operator.EqualsIgnoreCase:
                     return $"LOWER({LeftOperand(p)}) {OperatorString(p)} LOWER({VariableReference(p)})";
                 case Operator.In:
+                case Operator.NotIn:
                     return InCondition(p);
                 default:
                     break;
@@ -549,17 +550,21 @@ namespace TFM.Nucleus.Data.SQL
 
         /// <summary>
         /// IN over the term's values: the rows of one table-valued parameter for a long list, or
-        /// one command parameter per value. An empty list renders as a no-match predicate.
+        /// one command parameter per value. An empty list renders as a no-match predicate, or
+        /// negated as one every row matches. A negated list is NOT IN, which like any other
+        /// comparison is not true of a null column.
         /// </summary>
         private static string InCondition(Parameter p)
         {
+            var negated = p.Operator == Operator.NotIn;
             var count = ParameterBinding.Values(p).Count;
             if (count == 0)
-                return "1 = 0";
+                return negated ? "1 = 1" : "1 = 0";
+            var keyword = negated ? "NOT IN" : "IN";
             if (SqlServerListTypes.For(p) != null)
-                return $"{LeftOperand(p)} IN (SELECT [Value] FROM {VariableReference(p)})";
+                return $"{LeftOperand(p)} {keyword} (SELECT [Value] FROM {VariableReference(p)})";
             var references = Enumerable.Range(0, count).Select(i => $"@{ParameterBinding.ElementName(p, i)}");
-            return $"{LeftOperand(p)} IN ({string.Join(",", references)})";
+            return $"{LeftOperand(p)} {keyword} ({string.Join(",", references)})";
         }
 
         private static string RightOperandExpression(Parameter p)

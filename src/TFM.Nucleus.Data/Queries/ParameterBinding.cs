@@ -15,9 +15,9 @@ namespace TFM.Nucleus.Data.Queries
     /// </summary>
     public static class ParameterBinding
     {
-        /// <summary>True for an IN term over a collection. A string is scalar, never expanded.</summary>
+        /// <summary>True for an IN or NOT IN term over a collection. A string is scalar, never expanded.</summary>
         public static bool IsMultiValued(IQueryParameter p) =>
-            p.Operator == Operator.In && p.Value is IEnumerable and not string;
+            p.Operator is Operator.In or Operator.NotIn && p.Value is IEnumerable and not string;
 
         /// <summary>The distinct, non-null values of a multi-valued (IN) term.</summary>
         public static IReadOnlyList<object?> MultiValues(IQueryParameter p) => Values(p);

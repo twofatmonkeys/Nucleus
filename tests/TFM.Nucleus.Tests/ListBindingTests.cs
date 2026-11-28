@@ -109,6 +109,19 @@ namespace TFM.Nucleus.Tests
         }
 
         [Fact]
+        public void ANegatedList_IsAFilter_AndBindsAsItsListDoes()
+        {
+            var ids = new List<Guid> { Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid() };
+            Expression<Func<TestWidget, bool>> negated = w => !ids.Contains(w.ID);
+
+            var term = new Parameter("ID", ids, Operator.NotIn);
+
+            Assert.Equal(PredicateShape.Filtered, ExpressionParser.Classify(negated));
+            Assert.True(ParameterBinding.IsMultiValued(term));
+            Assert.Equal(3, ParameterBinding.Values(term).Count);
+        }
+
+        [Fact]
         public void AnEmptyList_MatchesNothing_AndItsNegationEverything_WithoutAQuery()
         {
             var none = new List<Guid>();

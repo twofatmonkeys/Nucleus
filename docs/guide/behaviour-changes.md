@@ -3,6 +3,12 @@
 What changed in behaviour, newest first, one section per piece of work. When upgrading, read down
 from the top until you reach a section you have already taken.
 
+## A list in a predicate can be negated
+
+- **`!ids.Contains(x.ID)` is translated**, where it threw `NotSupportedException`: on loads, row
+  reads, counts and `DeleteWhere`. A row whose column is null is not matched, as with `!=`.
+- **`Operator` gains `NotIn`.** Code that switches over every `Operator` value has one more.
+
 ## A projection is refused as the other operators are, and a context's delete checks the object
 
 - **`Get<T>().Select(...)` to anything but the entity throws `NotSupportedException`**, where it

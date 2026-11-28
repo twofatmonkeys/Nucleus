@@ -128,7 +128,7 @@ namespace TFM.Nucleus.Data
             _name = name;
             // A list is read once here, into its distinct values, however often the term is
             // rendered, counted and bound.
-            _value = oprtr == Operator.In && value is System.Collections.IEnumerable list and not string
+            _value = oprtr is Operator.In or Operator.NotIn && value is System.Collections.IEnumerable list and not string
                 ? Queries.ValueList.From(list)
                 : value;
             _numbered = random;

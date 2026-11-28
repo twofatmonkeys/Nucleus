@@ -143,9 +143,10 @@ an array or any other collection, of IDs, text, numbers or enum values.
   match rows whose column is null, say so beside the list (`x.Name == null || names.Contains(x.Name)`).
 - **An empty list matches no row, and no query runs to find that out.** `DeleteWhere` with it
   deletes nothing and returns 0.
-- **A list cannot be negated.** `!ids.Contains(x.ID)` throws `NotSupportedException`, except over
-  an empty list, where it is every row: a load returns them all, and `DeleteWhere` refuses it like
-  any other delete of a whole table.
+- **A list can be negated.** `!ids.Contains(x.ID)` is the rows whose value is not in the list, at
+  any length. A row whose column is null is not among them, as with `!=`. Over an empty list it is
+  every row: a load returns them all, and `DeleteWhere` refuses it like any other delete of a
+  whole table.
 - When the keys come from another query, a deep one especially, ask whether the list is needed at
   all: a filter the database can apply itself does not bring the keys to the application and send
   them back.

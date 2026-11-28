@@ -229,8 +229,9 @@ sends an array (`= ANY`) and SQLite a JSON array (`json_each`) at any length; SQ
 table-valued parameter above 200 values (`SqlServerListTypes`, the threshold measured), of four
 table types that are schema extras, so a database without them is not current. A list still bound
 a value at a time is refused past `MaxParametersPerCommand` before the command is sent. An empty
-list is folded to false (`FoldBooleanConstants`), so no query runs for it, and a list cannot be
-negated.
+list is folded to false (`FoldBooleanConstants`), so no query runs for it. A negated list
+(`!ids.Contains(x.ID)`) is the same term with `Operator.NotIn`, bound exactly as its list is and
+written `NOT IN` (`<> ALL` over a PostgreSQL array); like `!=`, it is not true of a null column.
 A command's parameters are numbered for that command (`p0`, `p1`, ...) by
 `ParameterBinding.NameForCommand`, which a context calls before it builds the command's text, so
 one shape of command is one text and an engine reuses its plan; a process-wide counter once made

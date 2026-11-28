@@ -92,6 +92,66 @@ namespace TFM.Nucleus.IntegrationTests
         }
 
         [Fact]
+        public async Task ANegatedList_MatchesTheOtherRows_ShortAndLong()
+        {
+            var (data, prefix, widgets) = await SeedAsync(Many + 100);
+            var few = widgets.Take(3).Select(w => w.ID).ToList();
+            // Past every engine's own-parameter length, with IDs of no row mixed in.
+            var many = widgets.Where((_, i) => i % 3 != 0).Select(w => w.ID).Concat(Enumerable.Range(0, 500).Select(_ => Guid.NewGuid())).ToList();
+            var kept = widgets.Where((_, i) => i % 3 == 0).ToList();
+
+            var butFew = await data.Get<IntWidget>().Where(w => w.Name!.StartsWith(prefix) && !few.Contains(w.ID)).CountAsync(Ct);
+            var butMany = await data.Get<IntWidget>().Where(w => w.Name!.StartsWith(prefix) && !many.Contains(w.ID)).ToListAsync(Ct);
+
+            Assert.Equal(widgets.Count - 3, butFew);
+            Assert.Equal(kept.Select(w => w.ID).Order(), butMany.Select(w => w.ID).Order());
+        }
+
+        [Fact]
+        public async Task ANegatedList_DoesNotMatchANullColumn_AsNotEqualsDoesNot()
+        {
+            var data = fixture.RequireManager();
+            var prefix = $"lf-{Guid.NewGuid():N}-";
+            _items.Add(prefix);
+            var items = Enumerable.Range(0, 3).Select(i => new IntHardItem { Name = $"{prefix}{i}" }).ToList();
+            var unnamed = new IntHardItem { Name = null };
+            await data.SaveAsync(items.Append(unnamed).ToList(), Ct);
+            try
+            {
+                var ids = items.Select(i => i.ID).Append(unnamed.ID).ToList();
+                var names = new List<string?> { items[0].Name };
+                var name = items[0].Name;
+
+                var notInList = await data.Get<IntHardItem>().Where(i => ids.Contains(i.ID) && !names.Contains(i.Name)).ToListAsync(Ct);
+                var notEqual = await data.Get<IntHardItem>().Where(i => ids.Contains(i.ID) && i.Name != name).ToListAsync(Ct);
+
+                Assert.Equal(new[] { items[1].ID, items[2].ID }.Order(), notInList.Select(i => i.ID).Order());
+                Assert.Equal(notInList.Select(i => i.ID).Order(), notEqual.Select(i => i.ID).Order());
+            }
+            finally
+            {
+                await data.DeleteAsync(unnamed, CancellationToken.None);
+            }
+        }
+
+        [Fact]
+        public async Task ADeleteByANegatedList_KeepsTheListedRows()
+        {
+            var data = fixture.RequireManager();
+            var prefix = $"lf-{Guid.NewGuid():N}-";
+            _items.Add(prefix);
+            var items = Enumerable.Range(0, 20).Select(i => new IntHardItem { Name = $"{prefix}{i:D2}" }).ToList();
+            await data.SaveAsync(items, Ct);
+            var keep = items.Take(5).Select(i => i.ID).ToList();
+
+            var deleted = await data.DeleteWhereAsync<IntHardItem>(i => i.Name!.StartsWith(prefix) && !keep.Contains(i.ID), Ct);
+
+            Assert.Equal(15, deleted);
+            var left = await data.Get<IntHardItem>().Where(i => i.Name!.StartsWith(prefix)).ToListAsync(Ct);
+            Assert.Equal(keep.Order(), left.Select(i => i.ID).Order());
+        }
+
+        [Fact]
         public async Task AnEmptyList_MatchesNothing_AndItsNegationIsRefusedOnADelete()
         {
             var (data, prefix, _) = await SeedAsync(3);
