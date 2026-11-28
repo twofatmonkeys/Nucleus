@@ -371,7 +371,11 @@ namespace TFM.Nucleus.Data.Providers
                 ExecuteSQL(query);
             Accept([obj]);
         }
-        void IDataContext.Delete(ICoreObject obj) => ExecuteSQL(BuildDeleteQuery(obj));
+        void IDataContext.Delete(ICoreObject obj)
+        {
+            if (BuildDeleteQuery(obj) is { } delete)
+                ExecuteSQL(delete);
+        }
 
         Task IDataContext.SaveAsync(ICoreObject obj) => SaveAsync(obj, CancellationToken.None);
         Task IDataContext.SaveAsync(ICoreObject obj, CancellationToken token) => SaveAsync(obj, token);
@@ -432,8 +436,11 @@ namespace TFM.Nucleus.Data.Providers
 
         /// <summary>The limit of each statement this context runs: its own, else its parent's, else the provider's.</summary>
         private int StatementTimeoutSeconds => _statementTimeoutSeconds ?? _parent?.StatementTimeoutSeconds ?? Options.StatementTimeoutSeconds;
-        Task IDataContext.DeleteAsync(ICoreObject obj) => ExecuteSQLAsync(BuildDeleteQuery(obj), CancellationToken.None);
-        Task IDataContext.DeleteAsync(ICoreObject obj, CancellationToken token) => ExecuteSQLAsync(BuildDeleteQuery(obj), token);
+        Task IDataContext.DeleteAsync(ICoreObject obj) => DeleteAsync(obj, CancellationToken.None);
+        Task IDataContext.DeleteAsync(ICoreObject obj, CancellationToken token) => DeleteAsync(obj, token);
+
+        private Task DeleteAsync(ICoreObject obj, CancellationToken token) =>
+            BuildDeleteQuery(obj) is { } delete ? ExecuteSQLAsync(delete, token) : Task.CompletedTask;
 
         /// <summary>
         /// What saving the object runs, from the provider's one save builder: deletes of removed
@@ -475,8 +482,12 @@ namespace TFM.Nucleus.Data.Providers
             }
         }
 
-        /// <summary>The object's row and every row of its child collections, loaded or not.</summary>
-        private DeleteWhereQuery BuildDeleteQuery(ICoreObject obj)
+        /// <summary>
+        /// The object's row and every row of its child collections, loaded or not. Null for a new
+        /// object, which has no row; a type that is not [Deletable] and a read-only object throw,
+        /// as they do through the manager.
+        /// </summary>
+        private DeleteWhereQuery? BuildDeleteQuery(ICoreObject obj)
         {
             EnsureActive();
             try
@@ -485,6 +496,10 @@ namespace TFM.Nucleus.Data.Providers
                 var tableSchema = _provider.GetTableSchema(obj.GetType());
                 if (!tableSchema.ObjectSchema.IsDeletable)
                     throw new NotSupportedException($"Type {tableSchema.ObjectSchema.FullName} is not [Deletable]; deletion is opt-in.");
+                if (obj.IsNew)
+                    return null;
+                if (obj.IsReadOnly)
+                    throw new NotSupportedException($"Cannot delete a read-only {tableSchema.ObjectSchema.Name} ({obj.ID}).");
                 return _provider.CreateDeleteByIdQuery(tableSchema, [obj.ID])!;
             }
             catch (Exception) when (Doom())

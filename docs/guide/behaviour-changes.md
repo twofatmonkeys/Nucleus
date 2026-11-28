@@ -3,6 +3,14 @@
 What changed in behaviour, newest first, one section per piece of work. When upgrading, read down
 from the top until you reach a section you have already taken.
 
+## A projection is refused as the other operators are, and a context's delete checks the object
+
+- **`Get<T>().Select(...)` to anything but the entity throws `NotSupportedException`**, where it
+  threw an `ArgumentException` about a generic constraint. Code that caught the
+  `ArgumentException` catches the wrong type now.
+- **A context's `Delete` of a new object sends nothing**, as the manager's does, where it ran a
+  delete that matched no row. A read-only object is refused with `NotSupportedException`.
+
 ## PostgreSQL: indexes place nulls where an ordered read does
 
 - **Every column index and `[TableIndex]` index is rebuilt at the first start after upgrading**,

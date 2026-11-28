@@ -87,9 +87,6 @@ finding in [`docs/code-review-findings.md`](../code-review-findings.md), which h
   collation its list type was created with. A column given another collation by hand fails the
   query with SQL Server's collation conflict error once the list passes 200 values. Nucleus
   creates every text column with the default, so this needs a column altered outside it.
-- **A projection throws `ArgumentException`.** `Get<T>().Select(...)` to anything but the entity
-  fails with an `ArgumentException` about a generic constraint, not the `NotSupportedException`
-  the other untranslated operators throw. Project in memory, or use a row read.
 - **Text sorts by each engine's own rules.** An `OrderBy` on a text column is written as the
   engine's plain `ORDER BY`, so the order follows the column's collation: case-insensitive under
   SQL Server's usual collations, the database's locale on PostgreSQL, and by code point on SQLite,

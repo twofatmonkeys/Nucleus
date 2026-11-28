@@ -154,18 +154,21 @@ updating one to creating it.
   again by its next use.** `EnsureReady` initialises only while the status is `Uninitialized`, which
   is what a database that could not be reached leaves; `NotCurrent`, `DatasourceNotFound` and
   `Error` are reported on every use until the application initialises again.
-- **A context's delete does not make the checks the manager's does.** The manager skips new
-  objects, removes duplicates and refuses a read-only object before it builds a delete;
-  `DbDataContext.BuildDeleteQuery` checks `IsDeletable` alone. The cost is a round trip that
-  deletes nothing for a new object; the read-only check is of a flag nothing sets (below). Found
-  by reading; not reproduced.
-- **A projection on a query throws `ArgumentException`, not the documented
-  `NotSupportedException`.** `Get<T>().Select(x => x.Name)` reaches
-  `ObjectDataAdaptor.CreateQuery<TElement>`, which builds an adaptor of the element type, and a
-  type that is not an entity fails the generic constraint before the translator sees the operator.
-  Found by reading; the only test is of `Select(w => w)`.
+- **Fixed: a context's delete did not make the checks the manager's does.** The manager skips new
+  objects and refuses a read-only object before it builds a delete;
+  `DbDataContext.BuildDeleteQuery` checked `IsDeletable` alone, so a new object cost a round trip
+  that deleted nothing. It now sends nothing for a new object and refuses a read-only one. Cover:
+  `DeleteWhereIntegrationTests.ContextDelete_OfANewObject_DeletesNothing`; the read-only check is
+  of a flag nothing sets yet (below), so nothing can test it.
+- **Fixed: a projection on a query threw `ArgumentException`, not the documented
+  `NotSupportedException`.** `Get<T>().Select(x => x.Name)` reached
+  `ObjectDataAdaptor.CreateQuery<TElement>`, which built an adaptor of the element type, and a
+  type that is not an entity failed the generic constraint before the translator saw the operator.
+  `CreateQuery` now refuses any element type but the entity, naming both and pointing to a row
+  read. Cover: `AdaptorOperatorResolutionTests.AProjection_IsRefusedAsNotSupported`.
 - **`IsReadOnly` is never true.** It is public and checked on the set, save and delete paths, but
-  every caller of `CommitChanges` passes `makeReadOnly` false.
+  every caller of `CommitChanges` passes `makeReadOnly` false. It stays: read-only objects are to
+  be implemented, and the checks are where they will be needed.
 
 ### Found by the documentation review, what is left (November 2026)
 
