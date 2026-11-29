@@ -317,7 +317,10 @@ namespace TFM.Nucleus.Data.PostgreSQL
         // A pattern term's value is bound escaped by LikePattern, so its wildcards are literal.
         private static string Pattern(string column, string op, string pattern) => $"{column} {op} {pattern} ESCAPE '{LikePattern.EscapeCharacter}'";
 
-        internal static string WhereCondition(Parameter p)
+        // A negated term is not true of a null column: the term is null there, and so is its negation.
+        internal static string WhereCondition(Parameter p) => p.IsNegated ? $"NOT ({Condition(p)})" : Condition(p);
+
+        private static string Condition(Parameter p)
         {
             var column = Quote(p.Name!);
             switch (p.Operator)

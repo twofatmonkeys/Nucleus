@@ -509,7 +509,21 @@ namespace TFM.Nucleus.Data.SQL
         // A pattern term's value is bound escaped by LikePattern, so its wildcards are literal.
         private static readonly string PatternEscape = $" ESCAPE '{LikePattern.EscapeCharacter}'";
 
+        /// <summary>
+        /// A negated term is not true of a null column: a pattern match is unknown there and so
+        /// is its negation. A negated full-text search says outright that the column is not null,
+        /// rather than rely on what the search answers for a row with no text.
+        /// </summary>
         internal static string WhereCondition(Parameter p)
+        {
+            if (!p.IsNegated)
+                return Condition(p);
+            return p.Operator == Operator.Contains
+                ? $"(NOT {Condition(p)} AND {LeftOperand(p)} IS NOT NULL)"
+                : $"NOT ({Condition(p)})";
+        }
+
+        private static string Condition(Parameter p)
         {
             switch (p.Operator)
             {

@@ -1279,6 +1279,7 @@
                 "  TFM.Nucleus.Data.OutputParameter::public System.Void SetReceivedOutput(System.Object)",
                 "  TFM.Nucleus.Data.OutputParameter::public TFM.Nucleus.Data.IQueryOutputParameter castAsOutputParameter()",
                 "  TFM.Nucleus.Data.OutputParameter::public virtual TFM.Nucleus.Data.IQueryOutputParameter AsOutputParameter()",
+                "  TFM.Nucleus.Data.Parameter::System.Boolean IsNegated { get; set; }",
                 "  TFM.Nucleus.Data.Parameter::System.Boolean NeedsOperator { get; }",
                 "  TFM.Nucleus.Data.Parameter::System.Boolean UsesVariable { get; }",
                 "  TFM.Nucleus.Data.Parameter::System.Object Value { get; }",

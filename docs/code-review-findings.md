@@ -63,10 +63,18 @@ under Fixed ("The database failed was three exception types").
   is neither true nor false of included: such a row (a null column under `==`) is not matched,
   where the same expression over objects in memory would keep it. Cover: the `where.not.and`,
   `where.not.or` and `where.not.nested` goldens and `ListFilterIntegrationTests`.
-- **Open: a negated text pattern is not translated.** `!x.Name.Contains("a")`, `StartsWith` and
-  `EndsWith` negated throw `NotSupportedException`, alone or inside a negated group: there is no
-  operator for it. Read from `ExpressionParser.NegateOperator`, not run. Nothing is widened: the
-  query is refused.
+- **Fixed: a negated text match was not translated.** `!x.Name.Contains("a")`, `StartsWith`,
+  `EndsWith` and a case-insensitive `string.Equals` negated threw `NotSupportedException`
+  ("Operator Like cannot be negated"), alone or inside a negated group: there was no operator for
+  them. A text match has no opposite operator, so `ExpressionParser.Negate` marks the term
+  (`Parameter.IsNegated`) and each renderer's `WhereCondition`, the one place a term is written,
+  writes `NOT (term)`. A comparison and a list are still negated through their operators and
+  never set the mark. A row whose column is null is not matched, as with every other negated
+  term; SQL Server's negated full-text search adds `IS NOT NULL` to say so outright. Not tested
+  against a database: the negated full-text search, because no integration entity has a
+  full-text column (its text is pinned by the `where.not.fulltext` goldens). Cover: the
+  `where.not.contains`, `.startswith`, `.equalsignorecase`, `.fulltext` and `.group.pattern`
+  goldens, and `PatternMatchIntegrationTests.ANegatedPattern_MatchesTheOtherRows_AndNotARowWithNoText`.
 - **A long list of a type with no list form is still refused** (dates, decimals and mixed types on
   SQL Server; dates on PostgreSQL; decimals and floating-point numbers on SQLite), now by
   `InvalidQueryException` before the command is sent.

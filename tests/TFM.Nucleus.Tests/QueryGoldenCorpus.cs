@@ -268,6 +268,11 @@ namespace TFM.Nucleus.Tests
                     return Where<TestWidget>(w => !(w.Quantity == 5 || ids.Contains(w.ID)) && w.Name != null);
                 },
                 ["where.not.nested"] = () => Where<TestWidget>(w => !(w.Quantity > 1 && (w.Name == "a" || !(w.Quantity < 9)))),
+                ["where.not.contains"] = () => Where<TestWidget>(w => !w.Name!.Contains("m") && w.Quantity > 1),
+                ["where.not.startswith"] = () => Where<TestWidget>(w => !w.Name!.StartsWith("50%") || !w.Name!.EndsWith("x")),
+                ["where.not.equalsignorecase"] = () => Where<TestWidget>(w => !string.Equals(w.Name, "A", StringComparison.OrdinalIgnoreCase)),
+                ["where.not.fulltext"] = () => Where<TestAllTypesWidget>(w => !w.Searchable!.Contains("needle")),
+                ["where.not.group.pattern"] = () => Where<TestWidget>(w => !(w.Quantity > 1 && w.Name!.StartsWith("a")) && !!!w.Name!.Contains("b")),
                 ["where.enum"] = () => Where<NullableWidget>(w => w.Kind == WidgetKind.Premium && w.OptionalKind == null),
                 ["where.contains.plain"] = () => Where<TestWidget>(w => w.Name!.Contains("m")),
                 ["where.startswith.wildcard"] = () => Where<TestWidget>(w => w.Name!.StartsWith("50%_[x]")),

@@ -84,6 +84,14 @@ namespace TFM.Nucleus.Data
         public Operator Operator { get; set; }
 
         /// <summary>
+        /// True for a term that holds where its operator does not: a negated text match, which
+        /// has no operator of its own. A renderer writes the term and negates it, so like any
+        /// other comparison it is not true of a null column. A comparison or a list is negated
+        /// through its operator instead, and never sets this.
+        /// </summary>
+        public bool IsNegated { get; set; }
+
+        /// <summary>
         /// True when the value is bound as a command parameter; false when the term has no
         /// bindable value (null comparisons) or the value is a server-evaluated function.
         /// </summary>
@@ -146,6 +154,6 @@ namespace TFM.Nucleus.Data
         private static int _variableCounter;
         private static string NextVariableName() => $"p{(uint)Interlocked.Increment(ref _variableCounter)}";
 
-        public override string ToString() => $"{Name} {Operator} {Value ?? "null"}";
+        public override string ToString() => $"{(IsNegated ? "not " : "")}{Name} {Operator} {Value ?? "null"}";
     }
 }

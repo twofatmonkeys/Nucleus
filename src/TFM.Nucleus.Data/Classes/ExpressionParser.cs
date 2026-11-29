@@ -433,7 +433,7 @@ namespace TFM.Nucleus.Data
             }
             var parameter = ExtractParameter(expression.Operand)
                 ?? throw new NotSupportedException($"NOT operation on {expression.Operand.NodeType} is not supported");
-            parameter.Operator = NegateOperator(parameter.Operator);
+            Negate(parameter);
             whereCollection.AddAnd(parameter);
         }
 
@@ -451,18 +451,35 @@ namespace TFM.Nucleus.Data
             return false;
         }
 
-        private static Operator NegateOperator(Operator op) => op switch
+        /// <summary>
+        /// Negates a term: a comparison or a list takes the opposite operator, and a text match,
+        /// which has none, is marked negated for the renderer to write.
+        /// </summary>
+        private static void Negate(Parameter parameter)
         {
-            Operator.Equals => Operator.NotEquals,
-            Operator.NotEquals => Operator.Equals,
-            Operator.GreaterThan => Operator.LessThanOrEqualTo,
-            Operator.LessThan => Operator.GreaterThanOrEqualTo,
-            Operator.GreaterThanOrEqualTo => Operator.LessThan,
-            Operator.LessThanOrEqualTo => Operator.GreaterThan,
-            Operator.In => Operator.NotIn,
-            Operator.NotIn => Operator.In,
-            _ => throw new NotSupportedException($"Operator {op} cannot be negated"),
-        };
+            switch (parameter.Operator)
+            {
+                case Operator.Equals: parameter.Operator = Operator.NotEquals; break;
+                case Operator.NotEquals: parameter.Operator = Operator.Equals; break;
+                case Operator.GreaterThan: parameter.Operator = Operator.LessThanOrEqualTo; break;
+                case Operator.LessThan: parameter.Operator = Operator.GreaterThanOrEqualTo; break;
+                case Operator.GreaterThanOrEqualTo: parameter.Operator = Operator.LessThan; break;
+                case Operator.LessThanOrEqualTo: parameter.Operator = Operator.GreaterThan; break;
+                case Operator.In: parameter.Operator = Operator.NotIn; break;
+                case Operator.NotIn: parameter.Operator = Operator.In; break;
+                case Operator.Like:
+                case Operator.LikeCaseSensitive:
+                case Operator.Contains:
+                case Operator.ContainsCaseSensitive:
+                case Operator.StartsWith:
+                case Operator.EndsWith:
+                case Operator.EqualsIgnoreCase:
+                    parameter.IsNegated = !parameter.IsNegated;
+                    break;
+                default:
+                    throw new NotSupportedException($"Operator {parameter.Operator} cannot be negated");
+            }
+        }
 
         private void VisitCondition(Expression expression, IWhereCollection whereCollection)
         {

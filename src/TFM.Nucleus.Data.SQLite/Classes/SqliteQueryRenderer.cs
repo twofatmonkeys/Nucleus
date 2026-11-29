@@ -276,7 +276,11 @@ namespace TFM.Nucleus.Data.SQLite
         // A pattern term's value is bound escaped by LikePattern; the function reads the escapes.
         private static string Pattern(string function, string column, string pattern) => $"{function}({column}, {pattern})";
 
-        internal static string WhereCondition(Parameter p)
+        // A negated term is not true of a null column: the functions answer null there, and so
+        // does the negation.
+        internal static string WhereCondition(Parameter p) => p.IsNegated ? $"NOT ({Condition(p)})" : Condition(p);
+
+        private static string Condition(Parameter p)
         {
             var column = Quote(p.Name!);
             switch (p.Operator)

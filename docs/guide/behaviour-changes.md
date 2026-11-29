@@ -3,6 +3,14 @@
 What changed in behaviour, newest first, one section per piece of work. When upgrading, read down
 from the top until you reach a section you have already taken.
 
+## A negated text match is translated
+
+- **`!x.Name.Contains("a")`, and `StartsWith`, `EndsWith` and a case-insensitive `string.Equals`
+  negated, are translated**, where they threw `NotSupportedException`. A row whose column is
+  null is not matched, as with `!=`.
+- **`Parameter` gains `IsNegated`.** A provider written outside this repo must write a negated
+  term, or it reads `!x.Name.Contains("a")` as `x.Name.Contains("a")`.
+
 ## A negated group is translated
 
 - **`!(a && b)` and `!(a || b)` are translated**, where they threw `NotSupportedException`: the
