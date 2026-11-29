@@ -46,8 +46,8 @@ namespace TFM.Nucleus.Data.PostgreSQL
             @"AND (i.relname LIKE 'NCI\_%' OR i.relname LIKE 'UQ\_%' OR i.relname LIKE 'NIX\_%')";
 
         // Every Nucleus-named foreign key (FK_*) of the schema, one row per key: each is on one
-        // column. confdeltype is 'a' for NO ACTION and 'n' for SET NULL; convalidated is false
-        // for a key added NOT VALID.
+        // column. confdeltype is 'r' for RESTRICT, which is how a key that takes no action is
+        // written here, and 'n' for SET NULL; convalidated is false for a key added NOT VALID.
         private static string ForeignKeyQuery(string schema) =>
             "SELECT t.relname, c.conname, a.attname, rt.relname, ra.attname, c.confdeltype::text, c.convalidated " +
             "FROM pg_constraint c " +
@@ -66,9 +66,9 @@ namespace TFM.Nucleus.Data.PostgreSQL
                 ColumnName = r.GetString(2),
                 ReferencedTableName = r.GetString(3),
                 ReferencedColumnName = r.GetString(4),
-                // A cascade, a restrict or a default, which Nucleus never creates, reads as
-                // neither, so the key is replaced.
-                OnDelete = r.GetString(5) switch { "a" => ForeignKeyAction.NoAction, "n" => ForeignKeyAction.SetNull, _ => (ForeignKeyAction)(-1) },
+                // A cascade or a default, which Nucleus never creates, and a NO ACTION key, which
+                // it created before it wrote RESTRICT, read as neither, so the key is replaced.
+                OnDelete = r.GetString(5) switch { "r" => ForeignKeyAction.NoAction, "n" => ForeignKeyAction.SetNull, _ => (ForeignKeyAction)(-1) },
                 IsChecked = r.GetBoolean(6),
             }, async, cancellationToken);
 

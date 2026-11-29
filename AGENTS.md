@@ -160,7 +160,9 @@ place at its next start.
 Foreign keys are derived by `SchemaManager.BuildSchema` (`ForeignKeySchema` on
 `TableSchema.ForeignKeys`): a child's parent, a stored `[LinkedObject]`, a `[LinkedBy]` key and a
 `[ForeignKey(typeof(T))]` column (Abstractions), each `NO ACTION` unless `[ForeignKey]` says
-`SetNull`, and `[ForeignKey(false)]` drops one. A key is kept only when the store asks for keys
+`SetNull`, and `[ForeignKey(false)]` drops one. PostgreSQL's dialect writes `NO ACTION` as
+`ON DELETE RESTRICT` and its catalog reader reads only that as `NoAction`: PostgreSQL checks a
+restricting key with one statement for each deleted row and a `NO ACTION` key with two. A key is kept only when the store asks for keys
 (`ISchemaStore.ForeignKeys`, from `RelationalProviderOptions.ForeignKeys`, on by default), the
 dialect writes them (`ISchemaDialect.SupportsForeignKeys`), the registry routes
 both types to this provider (`SchemaManager.Routes`, which `RelationalDataProvider` sets from the

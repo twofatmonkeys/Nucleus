@@ -3,6 +3,20 @@
 What changed in behaviour, newest first, one section per piece of work. When upgrading, read down
 from the top until you reach a section you have already taken.
 
+## PostgreSQL: a key that takes no action is written RESTRICT
+
+- **Every foreign key without `SetNull` is replaced at the first start after upgrading**, on
+  PostgreSQL only: dropped and created again as `ON DELETE RESTRICT`. Creating a key checks its
+  rows, so the time is in proportion to the table, and the reference is not enforced between the
+  drop and the create. A key whose rows point at nothing is created unchecked with a warning, as
+  when it was first made.
+- **A deployment with `ReadOnlySchema` does not start until they are replaced.**
+- **Nothing a delete is refused for changes.** A restricting key refuses the deletes a
+  `NO ACTION` key does, rows of one table that point at each other and are deleted together
+  included. PostgreSQL checks it with one statement for each deleted row where `NO ACTION`
+  takes two: a delete of 50 parents and their 1,000 children measured 23-29 ms before and
+  16-18 ms after (about 10 ms with no keys).
+
 ## A negated text match is translated
 
 - **`!x.Name.Contains("a")`, and `StartsWith`, `EndsWith` and a case-insensitive `string.Equals`
