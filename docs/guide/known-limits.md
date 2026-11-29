@@ -81,9 +81,12 @@ finding in [`docs/code-review-findings.md`](../code-review-findings.md), which h
 - **A negated list does not match a row whose column is null.** `!names.Contains(x.Name)` leaves
   out the rows with no name, as `x.Name != "a"` does, where the same expression over objects in
   memory would keep them. Add `|| x.Name == null` to keep them.
-- **A negated group or text pattern is refused.** `!(a && b)`, `!(a || b)` and
-  `!x.Name.Contains("a")` throw `NotSupportedException`. A negation is translated over one
-  comparison, a list or a bool column; write a group's negation out (`!a || !b`).
+- **A negated text pattern is refused.** `!x.Name.Contains("a")`, and `StartsWith` and
+  `EndsWith` negated, throw `NotSupportedException`, alone or inside a negated group.
+- **A negated group does not match a row one of its terms cannot be said of.**
+  `!(x.Name == "a" && x.Quantity > 1)` leaves out a row with no name and a quantity over 1, as
+  `x.Name != "a"` does, where the same expression over objects in memory would keep it. Add
+  `|| x.Name == null` to keep them.
 - **On SQL Server, a long text list is compared under the database's default collation**, the
   collation its list type was created with. A column given another collation by hand fails the
   query with SQL Server's collation conflict error once the list passes 200 values. Nucleus

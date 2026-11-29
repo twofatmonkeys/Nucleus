@@ -415,6 +415,16 @@ namespace TFM.Nucleus.Data
                 VisitLogical(inner.Operand, whereCollection);
                 return;
             }
+            // !(a && b) is !a || !b, and !(a || b) is !a && !b: the negation moves in to the
+            // terms, which is where a query can say it. The two forms match the same rows in the
+            // database too, a row a term is neither true nor false of included.
+            if (expression.Operand is BinaryExpression { Method: null, NodeType: ExpressionType.AndAlso or ExpressionType.OrElse } group)
+            {
+                var left = Expression.Not(group.Left);
+                var right = Expression.Not(group.Right);
+                VisitLogical(group.NodeType == ExpressionType.AndAlso ? Expression.OrElse(left, right) : Expression.AndAlso(left, right), whereCollection);
+                return;
+            }
             // !x.Flag translates to Flag = false.
             if (IsBooleanColumn(expression.Operand, out var member))
             {

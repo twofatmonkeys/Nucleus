@@ -113,6 +113,48 @@ namespace TFM.Nucleus.IntegrationTests
         }
 
         [Fact]
+        public async Task ANegatedGroup_MatchesTheRowsTheGroupDoesNot()
+        {
+            var (data, prefix, widgets) = await SeedAsync(60);
+            var few = widgets.Skip(10).Take(5).Select(w => w.ID).ToList();
+            var name = widgets[40].Name;
+
+            var notBoth = await data.Get<IntWidget>().Where(w => w.Name!.StartsWith(prefix) && !(w.Quantity > 20 && w.Quantity < 30)).ToListAsync(Ct);
+            var notEither = await data.Get<IntWidget>().Where(w => w.Name!.StartsWith(prefix) && !(w.Quantity < 20 || few.Contains(w.ID) || w.Name == name)).ToListAsync(Ct);
+            var nested = await data.Get<IntWidget>().Where(w => w.Name!.StartsWith(prefix) && !(w.Quantity > 5 && (w.Quantity < 50 || !(w.Name != name)))).ToListAsync(Ct);
+
+            Assert.Equal(widgets.Where(w => !(w.Quantity > 20 && w.Quantity < 30)).Select(w => w.ID).Order(), notBoth.Select(w => w.ID).Order());
+            Assert.Equal(widgets.Where(w => !(w.Quantity < 20 || few.Contains(w.ID) || w.Name == name)).Select(w => w.ID).Order(), notEither.Select(w => w.ID).Order());
+            Assert.Equal(widgets.Where(w => !(w.Quantity > 5 && (w.Quantity < 50 || !(w.Name != name)))).Select(w => w.ID).Order(), nested.Select(w => w.ID).Order());
+        }
+
+        [Fact]
+        public async Task ANegatedGroup_DoesNotMatchARowATermCannotBeSaidOf()
+        {
+            var data = fixture.RequireManager();
+            var prefix = $"lf-{Guid.NewGuid():N}-";
+            _items.Add(prefix);
+            var named = new IntHardItem { Name = $"{prefix}0" };
+            var other = new IntHardItem { Name = $"{prefix}1" };
+            var unnamed = new IntHardItem { Name = null };
+            await data.SaveAsync(new List<IntHardItem> { named, other, unnamed }, Ct);
+            try
+            {
+                var ids = new List<Guid> { named.ID, other.ID, unnamed.ID };
+                var name = named.Name;
+
+                var rows = await data.Get<IntHardItem>().Where(i => ids.Contains(i.ID) && !(i.Name == name && i.ID != other.ID)).ToListAsync(Ct);
+
+                // The row with no name is left out, as Name != name leaves it out.
+                Assert.Equal([other.ID], rows.Select(i => i.ID));
+            }
+            finally
+            {
+                await data.DeleteAsync(unnamed, CancellationToken.None);
+            }
+        }
+
+        [Fact]
         public async Task ANegatedList_DoesNotMatchANullColumn_AsNotEqualsDoesNot()
         {
             var data = fixture.RequireManager();

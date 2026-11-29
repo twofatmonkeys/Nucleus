@@ -3,6 +3,13 @@
 What changed in behaviour, newest first, one section per piece of work. When upgrading, read down
 from the top until you reach a section you have already taken.
 
+## A negated group is translated
+
+- **`!(a && b)` and `!(a || b)` are translated**, where they threw `NotSupportedException`: the
+  negation moves in to the terms. Nothing that worked before changes.
+- A row with a null in a compared column is not matched, as with `!=`; see
+  [Known limits](known-limits.md).
+
 ## A double negation is translated
 
 - **`!!condition` is read as the condition**, at any depth, where it threw

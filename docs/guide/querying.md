@@ -147,6 +147,8 @@ an array or any other collection, of IDs, text, numbers or enum values.
   any length. A row whose column is null is not among them, as with `!=`. Over an empty list it is
   every row: a load returns them all, and `DeleteWhere` refuses it like any other delete of a
   whole table.
+- **A group can be negated.** `!(a && b)` is read as `!a || !b` and `!(a || b)` as `!a && !b`,
+  at any depth, and `!!a` as `a`. A negated text pattern (`!x.Name.Contains("a")`) is refused.
 - When the keys come from another query, a deep one especially, ask whether the list is needed at
   all: a filter the database can apply itself does not bring the keys to the application and send
   them back.

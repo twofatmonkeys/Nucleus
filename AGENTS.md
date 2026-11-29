@@ -234,6 +234,8 @@ a value at a time is refused past `MaxParametersPerCommand` before the command i
 list is folded to false (`FoldBooleanConstants`), so no query runs for it. A negated list
 (`!ids.Contains(x.ID)`) is the same term with `Operator.NotIn`, bound exactly as its list is and
 written `NOT IN` (`<> ALL` over a PostgreSQL array); like `!=`, it is not true of a null column.
+A negation over a group moves in to its terms (`ExpressionParser.VisitNot`: `!(a && b)` is
+`!a || !b`), and a negation of a negation is dropped, so a query only ever holds negated terms.
 A command's parameters are numbered for that command (`p0`, `p1`, ...) by
 `ParameterBinding.NameForCommand`, which a context calls before it builds the command's text, so
 one shape of command is one text and an engine reuses its plan; a process-wide counter once made

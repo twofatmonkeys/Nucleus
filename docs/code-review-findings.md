@@ -56,11 +56,17 @@ under Fixed ("The database failed was three exception types").
   because a negation was read as the negation of one term. `ExpressionParser.VisitNot` now reads
   the negation of a negation as the condition under both, at any depth, whatever it is (a term
   or a group). Cover: the `where.notnot` goldens and `ListFilterIntegrationTests`.
-- **Open: a negated group is not translated.** `!(a && b)` and `!(a || b)` throw
-  `NotSupportedException`, as does a negated text pattern (`!x.Name.Contains("a")`): a negation
-  is translated only over one comparison, a list or a bool column. Read from
-  `ExpressionParser.VisitNot` and `NegateOperator`, not run. Nothing is widened: the query is
-  refused. Write the negation out (`!a || !b`).
+- **Fixed: a negated group was not translated.** `!(a && b)` and `!(a || b)` threw
+  `NotSupportedException`. `ExpressionParser.VisitNot` now moves the negation in to the terms
+  (`!a || !b`, `!a && !b`), at any depth, so the query holds the same terms it would if the
+  caller had written that form. The two forms match the same rows in the database, a row a term
+  is neither true nor false of included: such a row (a null column under `==`) is not matched,
+  where the same expression over objects in memory would keep it. Cover: the `where.not.and`,
+  `where.not.or` and `where.not.nested` goldens and `ListFilterIntegrationTests`.
+- **Open: a negated text pattern is not translated.** `!x.Name.Contains("a")`, `StartsWith` and
+  `EndsWith` negated throw `NotSupportedException`, alone or inside a negated group: there is no
+  operator for it. Read from `ExpressionParser.NegateOperator`, not run. Nothing is widened: the
+  query is refused.
 - **A long list of a type with no list form is still refused** (dates, decimals and mixed types on
   SQL Server; dates on PostgreSQL; decimals and floating-point numbers on SQLite), now by
   `InvalidQueryException` before the command is sent.
