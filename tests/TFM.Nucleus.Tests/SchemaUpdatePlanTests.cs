@@ -328,8 +328,8 @@ namespace TFM.Nucleus.Tests
                 IndexName = IndexNaming.ColumnIndexName(table, c),
                 ColumnName = c.ColumnName,
                 IsUnique = c.Unique,
-                // PostgreSQL's unique indexes are whole; the other engines filter them to non-null keys.
-                HasFilter = c.Unique && provider != "postgres",
+                // Only SQL Server filters a unique index to non-null keys; the others' are whole.
+                HasFilter = c.Unique && provider == "sqlserver",
                 IsDescending = c.IndexDescending,
             })];
             // SQL Server's indexes on a soft-deletable table carry the soft-delete flag.

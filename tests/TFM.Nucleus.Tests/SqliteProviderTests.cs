@@ -260,7 +260,8 @@ namespace TFM.Nucleus.Tests
     /// </summary>
     public class IncludedColumnsComparisonTests
     {
-        private static IReadOnlyList<CatalogIndex> KeysOnly(TableSchema table, TableIndexSchema index) =>
+        // A unique index is filtered on SQL Server and whole on SQLite.
+        private static IReadOnlyList<CatalogIndex> KeysOnly(TableSchema table, TableIndexSchema index, bool filtered) =>
         [
             .. index.Keys.Select((k, i) => new CatalogIndex
             {
@@ -268,7 +269,7 @@ namespace TFM.Nucleus.Tests
                 IndexName = IndexNaming.TableIndexName(table, index),
                 ColumnName = k.ColumnName,
                 IsUnique = index.Unique,
-                HasFilter = index.Unique,
+                HasFilter = index.Unique && filtered,
                 KeyOrdinal = i + 1,
             }),
         ];
@@ -280,7 +281,7 @@ namespace TFM.Nucleus.Tests
             var index = table.TableIndexes.Single(i => i.Name == "NameCode");
             Assert.NotEmpty(index.Include);
 
-            var (drop, create) = SchemaComparer.DiffTableIndexes(table, KeysOnly(table, index), new SqliteSchemaDialect());
+            var (drop, create) = SchemaComparer.DiffTableIndexes(table, KeysOnly(table, index, filtered: false), new SqliteSchemaDialect());
 
             Assert.Empty(drop);
             Assert.DoesNotContain(index, create);
@@ -292,7 +293,7 @@ namespace TFM.Nucleus.Tests
             var table = QueryGoldenCorpus.TableOf(typeof(TestUniqueIndexedWidget));
             var index = table.TableIndexes.Single(i => i.Name == "NameCode");
 
-            var (drop, create) = SchemaComparer.DiffTableIndexes(table, KeysOnly(table, index), new SqlServerSchemaDialect(null));
+            var (drop, create) = SchemaComparer.DiffTableIndexes(table, KeysOnly(table, index, filtered: true), new SqlServerSchemaDialect(null));
 
             Assert.Contains(IndexNaming.TableIndexName(table, index), drop);
             Assert.Contains(index, create);
@@ -305,8 +306,8 @@ namespace TFM.Nucleus.Tests
             var index = table.TableIndexes.Single(i => i.Name == "NameCode");
             List<CatalogIndex> rows =
             [
-                .. KeysOnly(table, index),
-                new CatalogIndex { TableName = table.TableName, IndexName = IndexNaming.TableIndexName(table, index), ColumnName = "Notes", IsUnique = true, HasFilter = true, IsIncluded = true },
+                .. KeysOnly(table, index, filtered: false),
+                new CatalogIndex { TableName = table.TableName, IndexName = IndexNaming.TableIndexName(table, index), ColumnName = "Notes", IsUnique = true, IsIncluded = true },
             ];
 
             var (drop, _) = SchemaComparer.DiffTableIndexes(table, rows, new SqliteSchemaDialect());

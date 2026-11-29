@@ -3,6 +3,20 @@
 What changed in behaviour, newest first, one section per piece of work. When upgrading, read down
 from the top until you reach a section you have already taken.
 
+## SQLite: unique indexes are no longer filtered to non-null keys
+
+- **Every `Unique` column index and unique `[TableIndex]` index is rebuilt at the first start
+  after upgrading**, on SQLite as on PostgreSQL in the section below: dropped and created again
+  without its `WHERE ... IS NOT NULL`. The time is in proportion to the table, and the column
+  is not held unique between the drop and the create.
+- **A deployment with `ReadOnlySchema` does not start until they are rebuilt.**
+- **What is enforced is unchanged:** any number of rows may hold a null, and non-null values
+  must differ.
+- **What it buys:** an `OrderBy` on a `Unique` column uses its index. A first page of 50 over
+  100,000 rows took 0.06 ms where it took 350 to 700 ms.
+- SQL Server's unique indexes stay filtered: it is the one engine that needs the filter to let
+  several rows hold a null.
+
 ## PostgreSQL: unique indexes are no longer filtered to non-null keys
 
 - **Every `Unique` column index and unique `[TableIndex]` index is rebuilt at the first start

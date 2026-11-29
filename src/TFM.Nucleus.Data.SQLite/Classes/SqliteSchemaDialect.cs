@@ -143,8 +143,8 @@ namespace TFM.Nucleus.Data.SQLite
             $"UPDATE {Quote(table.TableName)} SET {Quote(TableSchema.TimestampColumn)} = {SqliteFunctions.NowOffset}() WHERE {Quote(TableSchema.TimestampColumn)} IS NULL";
 
         /// <summary>
-        /// A plain or unique index on one column. A unique index is filtered to non-null keys, as on
-        /// the other engines, so the schema check reads the same shape back on every one.
+        /// A plain or unique index on one column. A unique index is whole: SQLite's unique indexes
+        /// already let several rows hold a null, and a filtered one serves no order.
         /// </summary>
         public SchemaStatement CreateIndex(TableSchema table, ColumnSchema column)
         {
@@ -152,25 +152,27 @@ namespace TFM.Nucleus.Data.SQLite
                 throw new ArgumentException($"Column '{column.ColumnName}' does not carry a column index.", nameof(column));
             var name = Quote(IndexNaming.ColumnIndexName(table, column));
             var key = $"({Quote(column.ColumnName)} {(column.IndexDescending ? "DESC" : "ASC")})";
-            return column.Unique
-                ? $"CREATE UNIQUE INDEX {name} ON {Quote(table.TableName)} {key} WHERE {Quote(column.ColumnName)} IS NOT NULL"
-                : $"CREATE INDEX {name} ON {Quote(table.TableName)} {key}";
+            return $"CREATE {(column.Unique ? "UNIQUE INDEX" : "INDEX")} {name} ON {Quote(table.TableName)} {key}";
         }
+
+        /// <summary>
+        /// SQLite's unique indexes treat nulls as different from each other, and its planner uses
+        /// a filtered index for an order only when the query leaves the same rows out.
+        /// </summary>
+        public bool FiltersUniqueIndexes => false;
 
         public SchemaStatement DropIndex(TableSchema table, string physicalIndexName) => $"DROP INDEX {Quote(physicalIndexName)}";
 
         /// <summary>
         /// A [TableIndex] index over its keys, ascending. Its included columns are left out: SQLite
         /// has no INCLUDE, and adding them as keys would change what a unique index enforces. A
-        /// unique one is filtered to rows whose keys are all non-null, as on the other engines.
+        /// unique one is whole: a row with any key null differs from every other row already.
         /// </summary>
         public SchemaStatement CreateTableIndex(TableSchema table, TableIndexSchema index)
         {
             var keys = string.Join(", ", index.Keys.Select(k => $"{Quote(k.ColumnName)} ASC"));
             var target = $"{Quote(IndexNaming.TableIndexName(table, index))} ON {Quote(table.TableName)} ({keys})";
-            return index.Unique
-                ? $"CREATE UNIQUE INDEX {target} WHERE {string.Join(" AND ", index.Keys.Select(k => $"{Quote(k.ColumnName)} IS NOT NULL"))}"
-                : $"CREATE INDEX {target}";
+            return $"CREATE {(index.Unique ? "UNIQUE INDEX" : "INDEX")} {target}";
         }
 
         public bool IsDuplicateKeyOnIndexBuild(Exception exception) => SqliteErrors.TryGetUniqueViolation(exception, out _);

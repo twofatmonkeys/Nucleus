@@ -665,9 +665,14 @@ reads 2,004 pages because the test data holds 2,000 rows with a NULL key, which 
   0.27 ms and 67; ascending 18.4 ms to 3.7 ms and 2,018 pages (the 2,000 nulls sort first and
   tie). The index grew from 709 pages to 715. Cover: `UniqueIndexFilterTests`, the PostgreSQL
   DDL goldens, `Postgres\PostgresUniqueIndexOrderTests`.
-- **Open: SQLite has the same limit.** Its unique indexes are filtered the same way and its
-  planner sorts for an order over one (`SCAN` and a temporary b-tree, where a whole index gives
-  `SCAN USING INDEX`; SQLite 3.49). The same change would fix it; not built.
+- **Fixed: SQLite had the same limit.** Its unique indexes were filtered the same way and its
+  planner sorted for an order over one (`SCAN` and a temporary b-tree, where a whole index gives
+  `SCAN USING INDEX`; SQLite 3.49). SQLite's unique indexes treat nulls as different from each
+  other too, so its dialect now sets `FiltersUniqueIndexes` false and creates them whole, which
+  leaves SQL Server as the one engine that filters. Measured on a file of 100,000 rows of about
+  4 KB with 2,000 null keys, a first page of 50 live rows, median of 7, the SQL run directly:
+  descending 697 ms to 0.06 ms, ascending 354 ms to 0.06 ms. Cover: `UniqueIndexFilterTests`,
+  the SQLite DDL goldens, `Sqlite\SqliteUniqueIndexOrderTests`.
 
 Cover: `IndexNullOrderTests`, the PostgreSQL DDL goldens, and `Postgres\PostgresIndexNullOrderTests`,
 which remakes an index the old way and holds the check to calling it not current and a start to

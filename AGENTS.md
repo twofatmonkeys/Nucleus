@@ -149,9 +149,9 @@ the manager's save wraps nothing. A provider that could not initialise keeps why
 (`RelationalDataProvider.NotReady`): a caller refused a context gets a `DatabaseException` built
 from the failure when the database failed, the provider's exception with its kind and message when
 the deployment is wrong, each new per caller. A `[TableIndex]` can be `Unique`, filtered to rows whose
-keys are all non-null like a column's `Unique` (only where `ISchemaDialect.FiltersUniqueIndexes`:
-PostgreSQL's are whole, because nulls already differ there and a filtered index serves no
-order), and a duplicate key while building either kind
+keys are all non-null like a column's `Unique` (only where `ISchemaDialect.FiltersUniqueIndexes`,
+which is SQL Server: PostgreSQL's and SQLite's are whole, because nulls already differ there and
+a filtered index serves no order), and a duplicate key while building either kind
 fails initialisation without touching the rows. A child's parent column is always indexed:
 `ColumnSchema` sets `Indexed` for the `[ParentObject]` property, so it is an ordinary column index
 (`NCI_<table>_Parent`) on every path that reads `IndexedColumns`, and an existing table gains it in
