@@ -80,6 +80,49 @@
         }
 
         [Fact]
+        public async Task ANegatedFullTextSearch_MatchesTheOtherRows_AndNotARowWithNoText()
+        {
+            var manager = fixture.RequireManager();
+            var rows = new List<IntSearchNote>
+            {
+                new() { Body = "the zebrafish swims upstream" },
+                new() { Body = "a quokka jumps" },
+                new() { Body = "zebrafish beside a quokka" },
+                new() { Body = "nothing of note" },
+                new() { Body = null },
+            };
+            await manager.SaveAsync(rows, Ct);
+            var ids = rows.Select(r => r.ID).ToList();
+            try
+            {
+                async Task<List<string?>> Bodies(System.Linq.Expressions.Expression<Func<IntSearchNote, bool>> predicate) =>
+                    [.. (await manager.Get<IntSearchNote>().Where(n => ids.Contains(n.ID)).Where(predicate).ToListAsync(Ct)).Select(n => n.Body).Order(StringComparer.Ordinal)];
+
+                // An engine may index a row after its save commits, so wait until the search sees these.
+                var found = await Bodies(n => n.Body!.Contains("zebrafish"));
+                for (var waited = 0; found.Count < 2 && waited < 300; waited++)
+                {
+                    await Task.Delay(100, Ct);
+                    found = await Bodies(n => n.Body!.Contains("zebrafish"));
+                }
+                Assert.Equal(["the zebrafish swims upstream", "zebrafish beside a quokka"], found);
+
+                // The row with no text is not among the rows a negated search matches.
+                Assert.Equal(["a quokka jumps", "nothing of note"], await Bodies(n => !n.Body!.Contains("zebrafish")));
+                Assert.Equal(["nothing of note"], await Bodies(n => !(n.Body!.Contains("zebrafish") || n.Body.Contains("quokka"))));
+                Assert.Equal(["a quokka jumps", "nothing of note", "the zebrafish swims upstream"], await Bodies(n => !(n.Body!.Contains("zebrafish") && n.Body.Contains("quokka"))));
+                Assert.Equal(["the zebrafish swims upstream", "zebrafish beside a quokka"], await Bodies(n => !!n.Body!.Contains("zebrafish")));
+
+                Assert.Equal(2, await manager.DeleteWhereAsync<IntSearchNote>(n => ids.Contains(n.ID) && !n.Body!.Contains("zebrafish"), Ct));
+                Assert.Equal(3, await manager.Get<IntSearchNote>().Where(n => ids.Contains(n.ID)).CountAsync(Ct));
+            }
+            finally
+            {
+                await manager.DeleteWhereAsync<IntSearchNote>(n => ids.Contains(n.ID), Ct);
+            }
+        }
+
+        [Fact]
         public async Task Contains_OnAPlainColumn_MatchesASubstring_IgnoringCase()
         {
             var manager = fixture.RequireManager();

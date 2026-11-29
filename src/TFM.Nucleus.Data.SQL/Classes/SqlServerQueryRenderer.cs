@@ -511,8 +511,9 @@ namespace TFM.Nucleus.Data.SQL
 
         /// <summary>
         /// A negated term is not true of a null column: a pattern match is unknown there and so
-        /// is its negation. A negated full-text search says outright that the column is not null,
-        /// rather than rely on what the search answers for a row with no text.
+        /// is its negation. A full-text search answers false for a row with no text, not unknown,
+        /// so its negation alone matches that row (measured): a negated search says outright that
+        /// the column is not null.
         /// </summary>
         internal static string WhereCondition(Parameter p)
         {

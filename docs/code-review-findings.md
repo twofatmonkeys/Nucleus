@@ -70,11 +70,13 @@ under Fixed ("The database failed was three exception types").
   (`Parameter.IsNegated`) and each renderer's `WhereCondition`, the one place a term is written,
   writes `NOT (term)`. A comparison and a list are still negated through their operators and
   never set the mark. A row whose column is null is not matched, as with every other negated
-  term; SQL Server's negated full-text search adds `IS NOT NULL` to say so outright. Not tested
-  against a database: the negated full-text search, because no integration entity has a
-  full-text column (its text is pinned by the `where.not.fulltext` goldens). Cover: the
-  `where.not.contains`, `.startswith`, `.equalsignorecase`, `.fulltext` and `.group.pattern`
-  goldens, and `PatternMatchIntegrationTests.ANegatedPattern_MatchesTheOtherRows_AndNotARowWithNoText`.
+  term; SQL Server's negated full-text search adds `IS NOT NULL` to say so outright, and needs
+  to: measured on SQL Server, `NOT CONTAINS` alone matched the row with no text. No integration
+  entity had a full-text column, so no full-text search, negated or not, had run against a
+  database; `IntSearchNote` has one now. Cover: the `where.not.contains`, `.startswith`,
+  `.equalsignorecase`, `.fulltext` and `.group.pattern` goldens,
+  `PatternMatchIntegrationTests.ANegatedPattern_MatchesTheOtherRows_AndNotARowWithNoText` and
+  `ANegatedFullTextSearch_MatchesTheOtherRows_AndNotARowWithNoText`, on every engine.
 - **A long list of a type with no list form is still refused** (dates, decimals and mixed types on
   SQL Server; dates on PostgreSQL; decimals and floating-point numbers on SQLite), now by
   `InvalidQueryException` before the command is sent.
@@ -329,6 +331,23 @@ All seven are fixed; see "Audit bugs (November 2026)" under Fixed.
   commands of up to 2,000 parameters, and (inferred from the driver) binding each statement scans
   every parameter of the command. Reuse one prepared single-row command, or write multi-row
   `VALUES`. The largest change here.
+
+- **P16. Halved: on PostgreSQL, a delete paid two checks for every row a key points at.**
+  Measured. The keys were `NO ACTION`, and for each deleted row another table's key points at,
+  PostgreSQL ran two statements: one asks whether the row's key is still there, one looks for
+  rows pointing at it. A delete of 50 parents with 20 children each, and a grandchild table
+  pointing at the children, took about 10 ms before Nucleus kept foreign keys, 23-29 ms with
+  them, and about 10 ms again with `ForeignKeys = false`. Deleting 1,000 pointed-at rows on
+  their own: 0.8 ms with no key, about 12 ms as `NO ACTION`, 5.5-6.7 ms as `ON DELETE RESTRICT`
+  (which skips the first statement) and 5.9 ms as `ON DELETE CASCADE`. PostgreSQL's dialect now
+  writes a key that takes no action as `RESTRICT`, and its catalog reader reads only that as
+  `NoAction`, so a key made the old way is replaced at the next start. The same delete now takes
+  16-18 ms (five rounds each way). Checked on PostgreSQL 16 that `RESTRICT` accepts what
+  `NO ACTION` does: one statement deleting rows of one table that point at each other, a row
+  pointing at itself, and a row whose referrer an earlier statement of the transaction deleted.
+  Still open: the remaining 6-8 ms is one check a row, which only a cascading key or no key
+  avoids. Not measured: SQL Server and SQLite, and a PostgreSQL later than 16. Cover:
+  `PostgresRestrictKeyTests` and the `ddl.fk.add` goldens.
 
 Also open, from before: graph saves allocate 6-17% more than before the child model, accepted in
 the first baselines; P2, P3, P7 and P8 recover part of it. Unchanged loaded children are no longer

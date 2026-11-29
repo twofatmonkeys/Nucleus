@@ -124,6 +124,14 @@ namespace TFM.Nucleus.IntegrationTests
         [DatabaseColumn]
         public int Quantity { get => GetValue<int>(); set => SetValue(value); }
     }
+
+    /// <summary>A row with a full-text column, which Contains searches through the engine's index.</summary>
+    [Deletable]
+    public class IntSearchNote : CoreObject<IntSearchNote>
+    {
+        [DatabaseColumn(FullTextSearch = true)]
+        public string? Body { get => GetValue<string>(); set => SetValue(value); }
+    }
 }
 
 namespace TFM.Nucleus.IntegrationTests
