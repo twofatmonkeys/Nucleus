@@ -3,6 +3,11 @@
 What changed in behaviour, newest first, one section per piece of work. When upgrading, read down
 from the top until you reach a section you have already taken.
 
+## A double negation is translated
+
+- **`!!condition` is read as the condition**, at any depth, where it threw
+  `NotSupportedException`. Nothing that worked before changes.
+
 ## SQLite: unique indexes are no longer filtered to non-null keys
 
 - **Every `Unique` column index and unique `[TableIndex]` index is rebuilt at the first start

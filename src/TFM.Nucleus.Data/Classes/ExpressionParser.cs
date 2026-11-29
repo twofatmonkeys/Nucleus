@@ -407,6 +407,14 @@ namespace TFM.Nucleus.Data
 
         private void VisitNot(UnaryExpression expression, IWhereCollection whereCollection)
         {
+            // !!x is x, whatever x is: a term, a group, or another negation. In the database a
+            // condition that is neither true nor false of a row stays so under two negations,
+            // so the same rows match.
+            if (expression.Operand is UnaryExpression { NodeType: ExpressionType.Not, Method: null } inner && inner.Type == typeof(bool))
+            {
+                VisitLogical(inner.Operand, whereCollection);
+                return;
+            }
             // !x.Flag translates to Flag = false.
             if (IsBooleanColumn(expression.Operand, out var member))
             {

@@ -103,7 +103,12 @@ namespace TFM.Nucleus.IntegrationTests
             var butFew = await data.Get<IntWidget>().Where(w => w.Name!.StartsWith(prefix) && !few.Contains(w.ID)).CountAsync(Ct);
             var butMany = await data.Get<IntWidget>().Where(w => w.Name!.StartsWith(prefix) && !many.Contains(w.ID)).ToListAsync(Ct);
 
+            var twice = await data.Get<IntWidget>().Where(w => w.Name!.StartsWith(prefix) && !!few.Contains(w.ID)).CountAsync(Ct);
+            var thrice = await data.Get<IntWidget>().Where(w => w.Name!.StartsWith(prefix) && !!!few.Contains(w.ID)).CountAsync(Ct);
+
             Assert.Equal(widgets.Count - 3, butFew);
+            Assert.Equal(3, twice);
+            Assert.Equal(widgets.Count - 3, thrice);
             Assert.Equal(kept.Select(w => w.ID).Order(), butMany.Select(w => w.ID).Order());
         }
 

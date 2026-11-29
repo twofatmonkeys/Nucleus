@@ -148,6 +148,7 @@
             ["where.in"] = "SELECT \"Name\", \"Quantity\", \"ID\", \"Timestamp\" FROM \"public\".\"tbl_TFM_Nucleus_Tests_TestWidget\" WHERE \"ID\" = ANY(@p0)",
             ["where.methods"] = "SELECT \"Name\", \"Quantity\", \"ID\", \"Timestamp\" FROM \"public\".\"tbl_TFM_Nucleus_Tests_TestWidget\" WHERE \"Name\" ILIKE @p0 || '%' ESCAPE '\\' AND \"Name\" ILIKE '%' || @p1 ESCAPE '\\' AND \"Name\" ILIKE '%' || @p2 || '%' ESCAPE '\\'",
             ["where.notin"] = "SELECT \"Name\", \"Quantity\", \"ID\", \"Timestamp\" FROM \"public\".\"tbl_TFM_Nucleus_Tests_TestWidget\" WHERE \"ID\" <> ALL(@p0) AND \"Quantity\" > @p1",
+            ["where.notnot"] = "SELECT \"Name\", \"Quantity\", \"ID\", \"Timestamp\" FROM \"public\".\"tbl_TFM_Nucleus_Tests_TestWidget\" WHERE \"ID\" = ANY(@p0) AND ((\"Quantity\" > @p1) OR (\"Name\" = @p2)) AND \"Quantity\" <> @p3",
             ["where.or.and"] = "SELECT \"Name\", \"Quantity\", \"ID\", \"Timestamp\" FROM \"public\".\"tbl_TFM_Nucleus_Tests_TestWidget\" WHERE ((\"Name\" = @p0) OR (\"Name\" = @p1)) AND \"Quantity\" > @p2",
             ["where.parent.id"] = "SELECT \"Sequence\", \"Parent\", \"ID\", \"Timestamp\" FROM \"public\".\"tbl_TFM_Nucleus_Tests_TestDeletableChild\" WHERE \"Parent\" = @p0 AND \"Sequence\" > @p1",
             ["where.parent.in"] = "SELECT \"Sequence\", \"Parent\", \"ID\", \"Timestamp\" FROM \"public\".\"tbl_TFM_Nucleus_Tests_TestDeletableChild\" WHERE \"Parent\" = ANY(@p0)",

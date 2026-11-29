@@ -51,6 +51,16 @@ under Fixed ("The database failed was three exception types").
   match it, which is what each engine does and differs from the same expression run in memory.
   Cover: the `term.notin` and `where.notin` goldens, `ListBindingTests`, and
   `ListFilterIntegrationTests` (short and long lists, a null column, a delete).
+- **Fixed: a double negation was not translated.** `!!ids.Contains(x.ID)`, and `!!` over any
+  other condition, threw `NotSupportedException` ("Expression type Not is not supported"),
+  because a negation was read as the negation of one term. `ExpressionParser.VisitNot` now reads
+  the negation of a negation as the condition under both, at any depth, whatever it is (a term
+  or a group). Cover: the `where.notnot` goldens and `ListFilterIntegrationTests`.
+- **Open: a negated group is not translated.** `!(a && b)` and `!(a || b)` throw
+  `NotSupportedException`, as does a negated text pattern (`!x.Name.Contains("a")`): a negation
+  is translated only over one comparison, a list or a bool column. Read from
+  `ExpressionParser.VisitNot` and `NegateOperator`, not run. Nothing is widened: the query is
+  refused. Write the negation out (`!a || !b`).
 - **A long list of a type with no list form is still refused** (dates, decimals and mixed types on
   SQL Server; dates on PostgreSQL; decimals and floating-point numbers on SQLite), now by
   `InvalidQueryException` before the command is sent.

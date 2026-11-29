@@ -256,6 +256,11 @@ namespace TFM.Nucleus.Tests
                     var ids = new[] { Guid.NewGuid(), Guid.NewGuid() };
                     return Where<TestWidget>(w => !ids.Contains(w.ID) && w.Quantity > 1);
                 },
+                ["where.notnot"] = () =>
+                {
+                    var ids = new[] { Guid.NewGuid(), Guid.NewGuid() };
+                    return Where<TestWidget>(w => !!ids.Contains(w.ID) && !!(w.Quantity > 1 || w.Name == "a") && !!!(w.Quantity == 5));
+                },
                 ["where.enum"] = () => Where<NullableWidget>(w => w.Kind == WidgetKind.Premium && w.OptionalKind == null),
                 ["where.contains.plain"] = () => Where<TestWidget>(w => w.Name!.Contains("m")),
                 ["where.startswith.wildcard"] = () => Where<TestWidget>(w => w.Name!.StartsWith("50%_[x]")),
