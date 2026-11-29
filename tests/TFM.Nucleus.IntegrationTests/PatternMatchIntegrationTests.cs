@@ -42,6 +42,44 @@
         }
 
         [Fact]
+        public async Task ANegatedPattern_MatchesTheOtherRows_AndNotARowWithNoText()
+        {
+            var manager = fixture.RequireManager();
+            var prefix = $"np-{Guid.NewGuid():N}";
+            var rows = new List<IntBenchWidget>
+            {
+                new() { Name = $"{prefix}-alphaMIDDLEomega" },
+                new() { Name = $"{prefix}-50%_off" },
+                new() { Name = $"{prefix}-50Xoff" },
+                new() { Name = $"{prefix}-plain" },
+                new() { Name = null },
+            };
+            await manager.SaveAsync(rows, Ct);
+            var ids = rows.Select(r => r.ID).ToList();
+            var exact = $"{prefix}-PLAIN";
+            try
+            {
+                async Task<List<string?>> Names(System.Linq.Expressions.Expression<Func<IntBenchWidget, bool>> predicate) =>
+                    [.. (await manager.Get<IntBenchWidget>().Where(w => ids.Contains(w.ID)).Where(predicate).ToListAsync(Ct)).Select(w => w.Name).Order(StringComparer.Ordinal)];
+
+                // Every negated form leaves the row with no name out, as Name != "a" does.
+                Assert.Equal([$"{prefix}-50%_off", $"{prefix}-50Xoff", $"{prefix}-plain"], await Names(w => !w.Name!.Contains("middle")));
+                Assert.Equal([$"{prefix}-50Xoff", $"{prefix}-alphaMIDDLEomega", $"{prefix}-plain"], await Names(w => !w.Name!.StartsWith($"{prefix}-50%")));
+                Assert.Equal([$"{prefix}-alphaMIDDLEomega", $"{prefix}-plain"], await Names(w => !w.Name!.EndsWith("off")));
+                Assert.Equal([$"{prefix}-50%_off", $"{prefix}-50Xoff", $"{prefix}-alphaMIDDLEomega"], await Names(w => !string.Equals(w.Name, exact, StringComparison.OrdinalIgnoreCase)));
+                Assert.Equal([$"{prefix}-alphaMIDDLEomega"], await Names(w => !(w.Name!.EndsWith("off") || w.Name.Contains("plain"))));
+                Assert.Equal([$"{prefix}-plain"], await Names(w => !!w.Name!.Contains("plain")));
+
+                Assert.Equal(2, await manager.DeleteWhereAsync<IntBenchWidget>(w => ids.Contains(w.ID) && !w.Name!.EndsWith("off"), Ct));
+                Assert.Equal(3, await manager.Get<IntBenchWidget>().Where(w => ids.Contains(w.ID)).CountAsync(Ct));
+            }
+            finally
+            {
+                await manager.DeleteWhereAsync<IntBenchWidget>(w => ids.Contains(w.ID), Ct);
+            }
+        }
+
+        [Fact]
         public async Task Contains_OnAPlainColumn_MatchesASubstring_IgnoringCase()
         {
             var manager = fixture.RequireManager();

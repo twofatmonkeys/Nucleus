@@ -192,6 +192,14 @@ namespace TFM.Nucleus.Data
 
         public IQueryable<TElement> CreateQuery<TElement>(Expression expression)
         {
+            // A projection (Select to another type, a cast) asks for a query of something that is
+            // not this entity. Refused here by name, before MakeGenericType fails on the entity
+            // constraint with a message about generics.
+            if (typeof(TElement) != typeof(T))
+                throw new NotSupportedException(
+                    $"A query of {typeof(T).Name} cannot be turned into a query of {typeof(TElement).Name}: " +
+                    $"an operator that changes the element type is not translated. Read chosen columns with a row read (Rows<{typeof(T).Name}>()), " +
+                    "or load the entities and project them in memory.");
             Type genericAdaptorType = typeof(ObjectDataAdaptor<>);
             Type constructedAdaptorType = genericAdaptorType.MakeGenericType(typeof(TElement));
 

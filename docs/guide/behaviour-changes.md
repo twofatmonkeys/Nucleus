@@ -3,6 +3,224 @@
 What changed in behaviour, newest first, one section per piece of work. When upgrading, read down
 from the top until you reach a section you have already taken.
 
+## A negated text match is translated
+
+- **`!x.Name.Contains("a")`, and `StartsWith`, `EndsWith` and a case-insensitive `string.Equals`
+  negated, are translated**, where they threw `NotSupportedException`. A row whose column is
+  null is not matched, as with `!=`.
+- **`Parameter` gains `IsNegated`.** A provider written outside this repo must write a negated
+  term, or it reads `!x.Name.Contains("a")` as `x.Name.Contains("a")`.
+
+## A negated group is translated
+
+- **`!(a && b)` and `!(a || b)` are translated**, where they threw `NotSupportedException`: the
+  negation moves in to the terms. Nothing that worked before changes.
+- A row with a null in a compared column is not matched, as with `!=`; see
+  [Known limits](known-limits.md).
+
+## A double negation is translated
+
+- **`!!condition` is read as the condition**, at any depth, where it threw
+  `NotSupportedException`. Nothing that worked before changes.
+
+## SQLite: unique indexes are no longer filtered to non-null keys
+
+- **Every `Unique` column index and unique `[TableIndex]` index is rebuilt at the first start
+  after upgrading**, on SQLite as on PostgreSQL in the section below: dropped and created again
+  without its `WHERE ... IS NOT NULL`. The time is in proportion to the table, and the column
+  is not held unique between the drop and the create.
+- **A deployment with `ReadOnlySchema` does not start until they are rebuilt.**
+- **What is enforced is unchanged:** any number of rows may hold a null, and non-null values
+  must differ.
+- **What it buys:** an `OrderBy` on a `Unique` column uses its index. A first page of 50 over
+  100,000 rows took 0.06 ms where it took 350 to 700 ms.
+- SQL Server's unique indexes stay filtered: it is the one engine that needs the filter to let
+  several rows hold a null.
+
+## PostgreSQL: unique indexes are no longer filtered to non-null keys
+
+- **Every `Unique` column index and unique `[TableIndex]` index is rebuilt at the first start
+  after upgrading**, on PostgreSQL only: dropped and created again without its
+  `WHERE ... IS NOT NULL`. The time and the locks are in proportion to the table, and the column
+  is not held unique between the drop and the create.
+- **A deployment with `ReadOnlySchema` does not start until they are rebuilt.** Its log names
+  each index that is not current.
+- **What is enforced is unchanged:** any number of rows may hold a null, and non-null values
+  must differ.
+- **What it buys:** an `OrderBy` on a `Unique` column uses its index. A first page of 50 over
+  100,000 rows took 0.27 ms where it took 19 ms.
+
+## A list in a predicate can be negated
+
+- **`!ids.Contains(x.ID)` is translated**, where it threw `NotSupportedException`: on loads, row
+  reads, counts and `DeleteWhere`. A row whose column is null is not matched, as with `!=`.
+- **`Operator` gains `NotIn`.** Code that switches over every `Operator` value has one more.
+
+## A projection is refused as the other operators are, and a context's delete checks the object
+
+- **`Get<T>().Select(...)` to anything but the entity throws `NotSupportedException`**, where it
+  threw an `ArgumentException` about a generic constraint. Code that caught the
+  `ArgumentException` catches the wrong type now.
+- **A context's `Delete` of a new object sends nothing**, as the manager's does, where it ran a
+  delete that matched no row. A read-only object is refused with `NotSupportedException`.
+
+## PostgreSQL: indexes place nulls where an ordered read does
+
+- **Every column index and `[TableIndex]` index is rebuilt at the first start after upgrading**,
+  on PostgreSQL only. Each is dropped and created again with its keys `NULLS FIRST` (or
+  `DESC NULLS LAST` for a descending column index); the time and the locks are in proportion to
+  the table.
+- **A deployment with `ReadOnlySchema` does not start until they are rebuilt.** Its log names
+  each index that is not current.
+- **What it buys:** an `OrderBy` on an indexed column uses the index, where every ordered read
+  scanned and sorted the table. A first page of 50 over 100,000 rows took 0.07 ms and 55 pages
+  where it took 21 ms and 20,088. The rows returned and their order are unchanged.
+- **An ordered page is read by key first**, as on SQL Server: the page is cut from the order's
+  columns and `ClusterID`, and its rows are joined back. Nothing is rebuilt for it and the rows
+  and their order are unchanged. A page 50,000 rows deep took 49 ms where it took 88 ms; a first
+  page reads about 150 more pages, for under 0.1 ms.
+
+## SQL Server: the indexes of a soft-deletable table carry the soft-delete flag
+
+- **Every index on a soft-deletable table is rebuilt at the first start after upgrading**, on SQL
+  Server only: each column index (`Indexed`, `Unique`, a child's parent, a key column) and each
+  `[TableIndex]` index is dropped and created again with `IsDeleted` as an included column. The
+  time and the locks are in proportion to the table. Tables that are not soft-deletable, and
+  PostgreSQL and SQLite, are untouched.
+- **A deployment with `ReadOnlySchema` does not start until those indexes are rebuilt.** Its log
+  names each index that is not current. Recreate each with `INCLUDE ([IsDeleted])` added, or start
+  once with the schema writable.
+- **What it buys:** an ordered or paged read of live rows through an index visits only the rows
+  it returns. A page 50,000 rows deep read 276 pages where it read 161,453, and a first page 152
+  where it read 305, for an index about 5% larger.
+- **An included column added by hand to a Nucleus-named index (`NCI_`, `UQ_`) now makes it stale**,
+  and the next start rebuilds it without the column. Put a hand-made index under a name of its own.
+- **TFM.Nucleus.Testing:** `SqlServerTestDatabase.DropColumnsSql` drops every index a column is
+  in, included columns too, before it drops the column.
+
+## Parameters are numbered per command, so a repeated save reuses its plan
+
+- **No change in what a command does.** The parameters of each command are now named `p0`, `p1`
+  and on, where they were named from a counter that ran for the life of the process
+  (`p124816`). Two saves of the same shape now send the same SQL text, so SQL Server reuses the
+  plan it compiled for the first, where it compiled every multi-row save afresh and kept each
+  plan, of up to 57 MB, in its cache. Measured on a 100-row batch saved twice: about 130 ms
+  against about 570 ms.
+- **SQL text in a log or a trace reads differently**: the names start at `p0` in every command.
+  Anything that matched the old names, or relied on a name being unique across commands, needs
+  changing.
+- **The gain needs the shape to repeat.** A batch of 100 rows and one of 99 are two texts and two
+  plans, as before.
+- **For a provider author:** a context calls `ParameterBinding.NameForCommand` on a command's
+  terms before it builds the text. A term nobody numbered still names itself uniquely.
+
+## A list of values in a predicate can be any length
+
+- **`ids.Contains(x.ID)` no longer fails on a long list.** A list over about 2,000 values was
+  refused by SQL Server's 2,100 parameter limit. Each engine now sends a list as one parameter
+  (SQL Server above 200 values), so code that split a list and read it in parts can pass the whole
+  list, and order, page and count the result in the database. See
+  [querying](querying.md#lists-of-values).
+- **SQL Server gains four table types** (`NucleusGuidList`, `NucleusIntList`, `NucleusBigIntList`,
+  `NucleusTextList`), created at the first start. **A deployment with `ReadOnlySchema` does not
+  start until they exist**: its log gives the four `CREATE TYPE` statements to run. A login that
+  does not own the schema needs `EXECUTE` on each. See [providers](providers.md#sql-server).
+- **An empty list runs no query.** A load over one returns nothing and a `DeleteWhere` returns 0,
+  where each ran a statement that matched nothing. `DeleteWhere(x => !none.Contains(x.ID))`, which
+  threw `NotSupportedException`, now throws `ArgumentException` as a delete of every row; a load
+  with it, which threw, returns every row.
+- **Repeated values and nulls in a list are not sent.** The rows matched are the same.
+- **A delete of many objects is one statement**, where it was one per 1,000 objects.
+- **A list that still binds a value at a time and passes the limit throws `InvalidQueryException`**
+  naming the list and the limit, where the driver's error surfaced as a `DatabaseException`.
+- **For a provider author:** `IQueryRenderer.BindsAsList` says whether a renderer writes a list
+  against one parameter, and `DbDataContext.CreateListParameter` binds it. Both default to the old
+  behaviour. `ParameterBinding.MultiValues` now returns the distinct, non-null values.
+
+## An ordered page on SQL Server reads its rows by key
+
+- No change in what a query returns. An ordered, paged read on SQL Server sorts and skips keys and
+  then reads the page's rows, which is faster on a deep page or an unindexed order. A listing that
+  pages deep is still better paged by key; see [querying](querying.md#what-a-query-translates).
+
+## TFM.Nucleus.Testing: a database per .NET runtime
+
+- **The configured database name is now a base name.** A net8.0 run uses `<name>_net8` and a
+  net10.0 run `<name>_net10`, on SQL Server and PostgreSQL as SQLite already did with its file.
+  `NucleusTestDatabase.DatabaseName` is the one in use. The first run after upgrading creates the
+  two databases and their tables; the database under the bare name is no longer used and can be
+  dropped.
+- **On SQL Server the package creates a missing database itself**, at compatibility level 100 with
+  `READ_COMMITTED_SNAPSHOT` on. The test login needs the right to create a database, or the two
+  databases made for it. An existing database is never altered.
+- **The suite locks are per runtime**, so a net8.0 run no longer waits on a net10.0 run's lock.
+
+## A grouped row read is ordered and limited in the database
+
+- **`Rows<T>().GroupBy(...)` can be ordered**, by a group key (the existing `OrderBy` and the rest,
+  which threw `InvalidOperationException` on a grouped read) or by a measure, through the new
+  `OrderBy(string)`, `OrderByDescending(string)`, `ThenBy(string)` and `ThenByDescending(string)`,
+  which take the measure's alias. Code that ordered its groups in memory still works; move the
+  order onto the read to have the database do it.
+- **`Take(n)` on a row read** reads the first n rows of its order, or the first n groups of a
+  grouped read. A limited grouped read needs an order, and breaks its ties by the group keys.
+- **A grouped read is still not paged.** `ToPageAsync` on one throws as before, with a message that
+  now points at `Take`.
+
+## One exception for a database that failed, and a manager context that is the manager's
+
+Breaking changes. Code that catches the old types, or relies on a context with no transaction,
+needs the edits below.
+
+- **A full connection budget is a `DatabaseException`** of kind `PoolExhausted` and operation
+  `Open`, where it was a `DataContextException` of kind `PoolExhausted`. Replace
+  `catch (DataContextException ex) when (ex.Kind == DataContextErrorKind.PoolExhausted)` with
+  `catch (DatabaseException ex) when (ex.Kind == DatabaseErrorKind.PoolExhausted)`, or drop it
+  where `catch (DatabaseException)` is already there. It is never transient, so the retry policy
+  does not repeat it, and it has no inner exception.
+- **A database that cannot be reached when a provider first initialises is a `DatabaseException`**,
+  with the kind (`ConnectionFailed` or `Timeout`), the operation and the driver's exception of the
+  failure. It was the provider's exception of kind `NotInitialized` with no message.
+- **A provider that is not ready says why.** A schema that is not current, a database that does
+  not exist under a read-only schema and missing settings each reach the caller as the provider's
+  exception with that kind and a message; anything else is `NotInitialized` with the reason in
+  its message. Before, every one of them was a bare `NotInitialized`.
+- **Removed, having never been thrown:** `DataProviderErrorKind.DatabaseUnavailable`,
+  `DataContextErrorKind.UnableToCreateNewCommand` and `DataContextErrorKind.Unspecified`.
+  `DataContextErrorKind.PoolExhausted` is removed with the change above.
+- **On SQL Server, a server that does not answer on the synchronous path is a transient
+  `Timeout`.** It was kind `Other` and not transient.
+- **A context from `CreateContextAsync<T>` is transactional unless told otherwise.** With no
+  options it had no transaction, so each statement committed as it ran and `CommitAsync` did
+  nothing; the same went for options that set only something else, such as
+  `new ContextOptions { StatementTimeoutSeconds = 300 }`. Both now open a transactional context.
+  Code that relied on having none, and never commits, now holds a transaction: until v3 it still
+  commits when disposed, with a warning, and rolls back under `RequireCommit`. Add the
+  `CommitAsync`, or pass `ContextOptions.Default` (or `UseTransaction = false`) for a context that
+  only reads.
+- **`ContextOptions.UseTransaction` is a `bool?`.** Null, its default, leaves the choice to what
+  opens the context: transactional for the manager, not for a context a provider opens for itself.
+  Code that reads the property needs `== true`; code that sets it is unchanged.
+- **A context from the manager audits and evicts when it commits.** The changes of the objects it
+  saved are audited, and the `[Cacheable]` caches of the types it saved or deleted are evicted,
+  once its transaction commits; after a rollback, neither. Before, such a context did neither at
+  all, and a load after its commit could answer from a stale cache.
+
+## A value set in Validate() no longer fails the save
+
+- **An override of `Validate()` may set a property after `base.Validate()`.** Setting one there
+  cleared the mark `base.Validate()` had just made, so the save threw `InvalidOperationException`
+  ("has not been validated ... must call base.Validate()") although the call was there, and only
+  when the value really changed: a trim failed for input that needed trimming and passed for the
+  rest. A child that did the same was saved without complaint. The save now marks the object
+  valid once its override returns, and the value is written.
+- **A save of an object whose `Validate()` never calls `base.Validate()` is still refused**, with
+  the same exception and message, before anything is written.
+- **`TFM.Nucleus.Testing`: `HoldWriteLockAsync` on SQL Server blocks readers when
+  `READ_COMMITTED_SNAPSHOT` is on.** It took an exclusive table lock, which a snapshot reader
+  passes, so a test of a blocked read saw no wait. It now takes a schema modification lock, which
+  also makes a catalog read of that table wait while the lock is held.
+
 ## Queries order and page in the database, and pages follow ClusterID
 
 - **`OrderBy`, `OrderByDescending`, `ThenBy`, `ThenByDescending`, `Skip` and `Take` on a query

@@ -327,6 +327,11 @@ namespace TFM.Nucleus.Data
                         return b ? False : True;
                     return not.Update(operand);
                 }
+                // A list with nothing in it holds no value, so the term is false whatever the
+                // column: the caller is told the predicate matches nothing (or, negated, every
+                // row) and no query runs to find that out.
+                case MethodCallExpression { Method.Name: "Contains" } call when IsEmptyListContains(call):
+                    return False;
                 default:
                     return expression;
             }
@@ -402,6 +407,24 @@ namespace TFM.Nucleus.Data
 
         private void VisitNot(UnaryExpression expression, IWhereCollection whereCollection)
         {
+            // !!x is x, whatever x is: a term, a group, or another negation. In the database a
+            // condition that is neither true nor false of a row stays so under two negations,
+            // so the same rows match.
+            if (expression.Operand is UnaryExpression { NodeType: ExpressionType.Not, Method: null } inner && inner.Type == typeof(bool))
+            {
+                VisitLogical(inner.Operand, whereCollection);
+                return;
+            }
+            // !(a && b) is !a || !b, and !(a || b) is !a && !b: the negation moves in to the
+            // terms, which is where a query can say it. The two forms match the same rows in the
+            // database too, a row a term is neither true nor false of included.
+            if (expression.Operand is BinaryExpression { Method: null, NodeType: ExpressionType.AndAlso or ExpressionType.OrElse } group)
+            {
+                var left = Expression.Not(group.Left);
+                var right = Expression.Not(group.Right);
+                VisitLogical(group.NodeType == ExpressionType.AndAlso ? Expression.OrElse(left, right) : Expression.AndAlso(left, right), whereCollection);
+                return;
+            }
             // !x.Flag translates to Flag = false.
             if (IsBooleanColumn(expression.Operand, out var member))
             {
@@ -410,7 +433,7 @@ namespace TFM.Nucleus.Data
             }
             var parameter = ExtractParameter(expression.Operand)
                 ?? throw new NotSupportedException($"NOT operation on {expression.Operand.NodeType} is not supported");
-            parameter.Operator = NegateOperator(parameter.Operator);
+            Negate(parameter);
             whereCollection.AddAnd(parameter);
         }
 
@@ -428,16 +451,35 @@ namespace TFM.Nucleus.Data
             return false;
         }
 
-        private static Operator NegateOperator(Operator op) => op switch
+        /// <summary>
+        /// Negates a term: a comparison or a list takes the opposite operator, and a text match,
+        /// which has none, is marked negated for the renderer to write.
+        /// </summary>
+        private static void Negate(Parameter parameter)
         {
-            Operator.Equals => Operator.NotEquals,
-            Operator.NotEquals => Operator.Equals,
-            Operator.GreaterThan => Operator.LessThanOrEqualTo,
-            Operator.LessThan => Operator.GreaterThanOrEqualTo,
-            Operator.GreaterThanOrEqualTo => Operator.LessThan,
-            Operator.LessThanOrEqualTo => Operator.GreaterThan,
-            _ => throw new NotSupportedException($"Operator {op} cannot be negated"),
-        };
+            switch (parameter.Operator)
+            {
+                case Operator.Equals: parameter.Operator = Operator.NotEquals; break;
+                case Operator.NotEquals: parameter.Operator = Operator.Equals; break;
+                case Operator.GreaterThan: parameter.Operator = Operator.LessThanOrEqualTo; break;
+                case Operator.LessThan: parameter.Operator = Operator.GreaterThanOrEqualTo; break;
+                case Operator.GreaterThanOrEqualTo: parameter.Operator = Operator.LessThan; break;
+                case Operator.LessThanOrEqualTo: parameter.Operator = Operator.GreaterThan; break;
+                case Operator.In: parameter.Operator = Operator.NotIn; break;
+                case Operator.NotIn: parameter.Operator = Operator.In; break;
+                case Operator.Like:
+                case Operator.LikeCaseSensitive:
+                case Operator.Contains:
+                case Operator.ContainsCaseSensitive:
+                case Operator.StartsWith:
+                case Operator.EndsWith:
+                case Operator.EqualsIgnoreCase:
+                    parameter.IsNegated = !parameter.IsNegated;
+                    break;
+                default:
+                    throw new NotSupportedException($"Operator {parameter.Operator} cannot be negated");
+            }
+        }
 
         private void VisitCondition(Expression expression, IWhereCollection whereCollection)
         {
@@ -558,6 +600,27 @@ namespace TFM.Nucleus.Data
                 return UnwrapSpanConversion(call.Arguments[0]);
 
             return expression;
+        }
+
+        /// <summary>
+        /// A collection's Contains over a list already evaluated to a constant that holds no
+        /// value: nothing at all, or only nulls, which no comparison matches. The list is found as
+        /// <see cref="HandleContains"/> finds it.
+        /// </summary>
+        private static bool IsEmptyListContains(MethodCallExpression call)
+        {
+            Expression? list;
+            if (call.Object != null)
+                list = call.Method.DeclaringType == typeof(string) ? null : call.Object;
+            else
+                list = call.Arguments.Count == 2 ? UnwrapSpanConversion(call.Arguments[0]) : null;
+            // A query is a list too, but reading it here would run it.
+            if (list is not ConstantExpression { Value: System.Collections.IEnumerable values and not string and not IQueryable })
+                return false;
+            foreach (var value in values)
+                if (value != null)
+                    return false;
+            return true;
         }
 
         private static Parameter? BuildCollectionParameter(string memberName, object? listValue)

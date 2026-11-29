@@ -98,8 +98,10 @@ has the table of renames.
 
 ### Unique columns
 
-`Unique` creates a unique index named `UQ_<table>_<column>`, filtered to rows where the column is
-not null. Any number of rows may leave the column NULL; every non-null value must be distinct.
+`Unique` creates a unique index named `UQ_<table>_<column>`. Any number of rows may leave the
+column NULL; every non-null value must be distinct. On SQL Server the index is filtered to rows
+where the column is not null; on PostgreSQL and SQLite it is whole, because nulls already differ
+from each other there. On every engine it serves an `OrderBy` on the column.
 
 - Setting `Indexed` as well does not add a second index, and `IndexDescending` applies to whichever
   index is created.
@@ -193,9 +195,9 @@ over a large table blocks writes to the table while it builds, and the time it t
 **Unique indexes.** `Unique = true` makes the keys a unique rule taken together, the several-column
 form of a column's `Unique`, as `SessionPath` is above. No two rows may share every key value.
 
-- The index is filtered to rows whose keys are all non-null
-  (`WHERE [SessionId] IS NOT NULL AND [Path] IS NOT NULL`), so a row with any key left null is not
-  constrained. `Include` can be used with it.
+- A row with any key left null is not constrained. On SQL Server the index is filtered to rows
+  whose keys are all non-null (`WHERE [SessionId] IS NOT NULL AND [Path] IS NOT NULL`);
+  PostgreSQL and SQLite give the same without a filter. `Include` can be used with it.
 - A write that breaks it throws a [`UniqueViolationException`](saving.md#unique-violations) naming
   the entity and the index.
 - Turning `Unique` on or off drops and creates the index again, never the table. Existing
@@ -267,7 +269,7 @@ Override these on an entity to run logic at defined points:
 
 | Hook | When it runs |
 |---|---|
-| `Validate()` | At the start of every save, on every path (entity, manager, context, bulk), once per object saved. Throw to reject the save: nothing is written and the exception reaches the caller as thrown. The root's also runs every new or changed child's, and each forceSave link's. Call `base.Validate()`. |
+| `Validate()` | At the start of every save, on every path (entity, manager, context, bulk), once per object saved. Throw to reject the save: nothing is written and the exception reaches the caller as thrown. The root's also runs every new or changed child's, and each forceSave link's. Call `base.Validate()`: a save of an object whose override never does is refused. A value the override sets, before or after that call, is written. |
 | `PreSave()` | After validation and before anything is written, on the object saved and on each new or changed child and forceSave link the save writes. A value set here is written but not validated. |
 | `OnAfterLoadFromDB()` | Once per loaded object, at the end of every load: after its columns and parent are bound, its loaded children are attached and have run theirs, and an excluded collection reads as unloaded. A lazy collection's rows run theirs when it loads. |
 | `OnAfterInitializeDB()` | Never. It is obsolete: schema initialisation has no instance to call it on. Run start-up work after `InitializeDataProviderAsync`. |
