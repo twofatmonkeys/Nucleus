@@ -497,8 +497,9 @@ run them.
   machine (`BenchmarkLock`), and a fixture boots its stack under the same lock while benchmarks run.
   A database suite purges this machine's stale `bench-<machine>-` rows and settles the database
   (`DatabaseFixture.SettleAsync`) before it measures: a vacuum on PostgreSQL and SQLite, and on
-  SQL Server the database's plan cache cleared, because plans an earlier run left behind once
-  made the same save measure 150 ms or 570 ms.
+  SQL Server the benchmark tables' indexes rebuilt and the database's plan cache cleared. Rows
+  the save suite deleted, still on their pages, once made a read of 1,000 rows measure 71 ms and
+  not 12, and plans an earlier run left behind made the same save measure 150 ms or 570 ms.
 - Run them with `tools\Run-Benchmarks.ps1` (`-Accept` writes the baselines). A database suite
   allocates 15-20% more after another suite's heavy work in the same process, so the script gives
   each provider's Save and Read suite a process of its own, and a second database suite in one

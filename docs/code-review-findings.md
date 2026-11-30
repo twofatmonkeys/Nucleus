@@ -595,10 +595,16 @@ table's clustered index held 3,000 to 4,000 pages of them all through the read s
 seconds, and one page 10 seconds after it. The flat and paged scenarios filter by a name with no
 index, so they scanned those pages; the graph tables, where the save suite deletes little, were
 not affected. The same shape during the packet size comparison was put down to a disturbed run,
-wrongly. Not fixed: `tools\Run-Benchmarks.ps1` runs each provider's save suite and then its read
-suite, so the committed SQL Server read baselines' times for those scenarios include it (times
-are reported, not gated). The settle step vacuums on PostgreSQL and SQLite and has no equal on
-SQL Server.
+wrongly. `tools\Run-Benchmarks.ps1` runs each provider's save suite and then its read suite, so
+the SQL Server read baselines' times for those scenarios included it (83 and 62 ms; times are
+reported, not gated). The settle step vacuumed on PostgreSQL and SQLite and had no equal on SQL
+Server. Fixed: `SqlServerFixture.SettleAsync` now rebuilds the benchmark tables' indexes before
+it clears the plan cache, which leaves the widget table at 15 pages while the read suite
+measures, and straight after the save suite flat 1000 measures 12 ms and the page of 50 14 ms.
+The SQL Server save and read baselines were re-accepted with it, which also takes in the packet
+size and MARS changes: on net10.0, flat 1000 from 83.3 to 12.3 ms, graph 100x10 from 48.0 to
+16.0, batch 100 from 120.8 to 56.9, bulk 20000 from 3,116 to 1,410; allocations within 1% on
+the saves and down by up to 5% on the reads.
 
 ### SQL Server's connections used 1,500-byte packets (November 2026)
 
