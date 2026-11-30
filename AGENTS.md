@@ -123,7 +123,12 @@ connection and transaction, so a tree is one transaction; it only votes with its
 oversized write the bulk engine cannot take runs its parts in order on its own context, on every
 engine: there is no parallel write path, because parts on connections of their own could not
 commit as one. A read leaves the connection open, because closing it with the reader ended the
-transaction. A dialect whose indexes carry no
+transaction. A stream holds its tree's connection until its reader closes (the root counts its
+open streams), and `EnsureActive`, which every operation calls first and outside its rollback
+filter, refuses anything else meanwhile with `DataContextErrorKind.StreamOpen`: no engine runs a
+second command on a connection (SQL Server's connections have MARS off, which measured a third
+off a read of 1,000 rows), and one refusal on every engine replaces three drivers' own answers.
+A dialect whose indexes carry no
 included columns sets `ISchemaDialect.SupportsIncludedColumns` false: its `[TableIndex]` indexes
 are created and compared by their keys alone. A dialect that sets
 `ISchemaDialect.IndexesCarrySoftDeleteFlag` (SQL Server, where it was measured to pay) includes
@@ -492,8 +497,9 @@ run them.
   machine (`BenchmarkLock`), and a fixture boots its stack under the same lock while benchmarks run.
   A database suite purges this machine's stale `bench-<machine>-` rows and settles the database
   (`DatabaseFixture.SettleAsync`) before it measures: a vacuum on PostgreSQL and SQLite, and on
-  SQL Server the database's plan cache cleared, because plans an earlier run left behind once
-  made the same save measure 150 ms or 570 ms.
+  SQL Server the benchmark tables' indexes rebuilt and the database's plan cache cleared. Rows
+  the save suite deleted, still on their pages, once made a read of 1,000 rows measure 71 ms and
+  not 12, and plans an earlier run left behind made the same save measure 150 ms or 570 ms.
 - Run them with `tools\Run-Benchmarks.ps1` (`-Accept` writes the baselines). A database suite
   allocates 15-20% more after another suite's heavy work in the same process, so the script gives
   each provider's Save and Read suite a process of its own, and a second database suite in one

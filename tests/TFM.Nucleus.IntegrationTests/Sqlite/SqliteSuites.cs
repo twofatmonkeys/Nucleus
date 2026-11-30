@@ -37,6 +37,9 @@ namespace TFM.Nucleus.IntegrationTests.Sqlite
     public sealed class SqliteContextSaveIntegrationTests(SqliteFixture fixture) : ContextSaveIntegrationTests(fixture);
 
     [Collection(SqliteCollection.Name)]
+    public sealed class SqliteOpenStreamIntegrationTests(SqliteFixture fixture) : OpenStreamIntegrationTests(fixture);
+
+    [Collection(SqliteCollection.Name)]
     public sealed class SqliteManagerLoadIntegrationTests(SqliteFixture fixture) : ManagerLoadIntegrationTests(fixture);
 
     [Collection(SqliteCollection.Name)]

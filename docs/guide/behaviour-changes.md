@@ -3,6 +3,29 @@
 What changed in behaviour, newest first, one section per piece of work. When upgrading, read down
 from the top until you reach a section you have already taken.
 
+## A context with an open stream refuses anything else
+
+- **SQL Server's connections no longer enable MARS** (multiple active result sets). Nothing in
+  Nucleus used it, and it cost time on every read: a read of 1,000 rows measured 18 ms with it
+  and 12 ms without, 100 parents with their 1,000 children 20 ms and 15 ms. A raw
+  `ConnectionString` keeps its own setting.
+- **While a stream from `IDataContext.StreamAsync` is open, anything else run on that context
+  throws a `DataContextException` of kind `StreamOpen`**: a save, a load, a delete or a second
+  stream, and the same on any other context of its transaction, which shares the connection.
+  The stream itself goes on, and the transaction is left as it was. This is the same on every
+  engine. Before, each driver answered for itself:
+  - on SQL Server a load or a second stream ran beside the first, and a save failed with the
+    driver's `InvalidOperationException`;
+  - on PostgreSQL a load or a second stream failed as a `DatabaseException`, as if the database
+    had failed, and a save with the driver's `InvalidOperationException`;
+  - on SQLite a load or a second stream ran, and a save failed like the others.
+- **What to change:** only code that holds a context and uses it inside the loop over its own
+  stream. Read the stream to its end first, or run the inner work on another context (the
+  manager's own methods each use one).
+- **Not affected:** `LoadStreamAsync`, `Get<T>()` and `Rows<T>()` streams on the manager. Each
+  streams on a context of its own, so saving or loading through the manager inside the loop
+  works as before.
+
 ## SQL Server: the default packet size is 8000
 
 - **`SQLConfiguration.PacketSize` defaults to `8000`, the driver's own default, where it was

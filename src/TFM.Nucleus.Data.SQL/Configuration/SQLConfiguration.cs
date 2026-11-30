@@ -149,7 +149,7 @@ namespace TFM.Nucleus.Data.SQL
             builder.ConnectRetryCount = 4;
             builder.ConnectRetryInterval = 5;
             builder.TrustServerCertificate = true;
-            builder.MultipleActiveResultSets = true;
+            builder.MultipleActiveResultSets = false;
             builder.IPAddressPreference = SqlConnectionIPAddressPreference.UsePlatformDefault;
             builder.PacketSize = PacketSize;
             return builder;
