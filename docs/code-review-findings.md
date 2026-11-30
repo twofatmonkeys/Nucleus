@@ -587,11 +587,18 @@ rollback filter, so the transaction is left as it was. This takes from SQLite a 
 stream that happened to work. The manager's streams run on a context of their own and are not
 affected. Cover: `OpenStreamIntegrationTests`, on every provider.
 
-Not explained: the read suite run straight after the save suite measured flat 1000 at 58 and 71
-ms and the page of 50 at 92 and 122 ms, in both of two passes, where the read suite run alone
-measures 12 and 14 every time. The same shape appeared once during the packet size comparison
-and was put down to a disturbed run. The cause is not known; the graph reads in the same runs
-were not affected.
+A benchmark artefact found on the way: the read suite run straight after the save suite
+measured flat 1000 at 58 to 71 ms and the page of 50 at 92 to 122 ms, where run alone it
+measures 12 and 14 every time. The save suite deletes about 270,000 widget rows, and SQL Server
+removes deleted rows from their pages in the background: sampled every two seconds, the widget
+table's clustered index held 3,000 to 4,000 pages of them all through the read suite's 18
+seconds, and one page 10 seconds after it. The flat and paged scenarios filter by a name with no
+index, so they scanned those pages; the graph tables, where the save suite deletes little, were
+not affected. The same shape during the packet size comparison was put down to a disturbed run,
+wrongly. Not fixed: `tools\Run-Benchmarks.ps1` runs each provider's save suite and then its read
+suite, so the committed SQL Server read baselines' times for those scenarios include it (times
+are reported, not gated). The settle step vacuums on PostgreSQL and SQLite and has no equal on
+SQL Server.
 
 ### SQL Server's connections used 1,500-byte packets (November 2026)
 
