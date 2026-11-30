@@ -3,6 +3,17 @@
 What changed in behaviour, newest first, one section per piece of work. When upgrading, read down
 from the top until you reach a section you have already taken.
 
+## SQL Server: the default packet size is 8000
+
+- **`SQLConfiguration.PacketSize` defaults to `8000`, the driver's own default, where it was
+  `1500`.** Nothing else changes: the SQL, the schema and the results are the same. A deployment
+  that sets `PacketSize`, or passes a raw `ConnectionString`, keeps what it set.
+- **Anything that moves more than a few rows is faster.** Measured against a SQL Server over a
+  network, medians at 1500 and at 8000: a read of 1,000 rows 57 ms and 18 ms, 100 parents with
+  their 1,000 children 48 ms and 20 ms, a save of 100 rows 121 ms and 67 ms, a bulk save of
+  20,000 rows 2.9 s and 1.6 s. A read or a write of one row is unchanged.
+- **To keep the old size**, set `options.PacketSize = 1500`.
+
 ## PostgreSQL: a key that takes no action is written RESTRICT
 
 - **Every foreign key without `SetNull` is replaced at the first start after upgrading**, on

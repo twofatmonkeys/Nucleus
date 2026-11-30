@@ -8,6 +8,18 @@ noted otherwise. Everything under "Open" is still true of the code.
 
 ## Open
 
+### SQL Server's connections enable MARS, which nothing in Nucleus needs (November 2026)
+
+Measured, not changed. Every connection is opened with `MultipleActiveResultSets`. With it off,
+every test passes on every engine, and the same neutral code runs on PostgreSQL, whose driver
+allows one active command per connection. One run of the SQL Server benchmarks with it off, at
+packet size 8000, medians in ms: flat 1000 from 18.5 to 12, stream 1000 from 18.5 to 11, graph
+100x10 from 20 to 17, bulk 20000 from 1,620 to 1,416, an update of one line in each of 50 parents
+unchanged at 32. What it would break: a caller that runs another command on a context of its own
+while a stream on that context is still open, which works on SQL Server today and fails on
+PostgreSQL. No test covers that. Turning it off is a behaviour change on SQL Server and waits on
+a decision.
+
 ### Limits by design that a consumer must allow for (November 2026)
 
 Not defects, but each changes what a consumer writes, so each is in the guide's known limits and
@@ -555,6 +567,35 @@ What the failure contract below ("A database failure was a bare Exception") does
   `StatementTimeoutSeconds` and `SchemaCommandTimeoutSeconds`.
 
 ## Fixed
+
+### SQL Server's connections used 1,500-byte packets (November 2026)
+
+Measured. `SQLConfiguration.PacketSize` defaulted to 1500, where the driver's default is 8000;
+the value predates the monorepo and no reason for it is recorded. Found by profiling an update
+of one child row in each of 50 parents, which spent more time moving the rows it loaded than in
+the database or in Nucleus's own code. The SQL Server benchmarks on the test server, the same
+build alternating between the two sizes, two passes each, medians in ms on net10.0:
+
+| Scenario | 1500 | 8000 |
+|---|---|---|
+| flat 1000 | 57 | 18.5 |
+| stream 1000 | 56 | 18.5 |
+| graph 100x10 | 48 | 20 |
+| lazy include 100 | 46 | 20 |
+| paged 50 of 1000 with total | 12 | 14 |
+| by id x50 | 186 | 202 |
+| batch 100 | 121 | 67 |
+| graph insert 50x20 | 146 | 108 |
+| graph update one line x50 | 56 | 33 |
+| nested insert 30x10x3 | 315 | 187 |
+| bulk 20000 | 2,900 | 1,620 |
+| single x20 | 684 | 695 |
+
+The default is now 8000. A save of one row at a time is within its noise. Two reads were slower
+in every pass and are not explained: the page of 50 by 2 ms, and 50 loads by ID by 4 to 8%. 16000 measured a little
+faster again on the reads (flat 1000 at 15 ms) and was not taken: 8000 is what the driver uses
+when nothing is set. Allocations fell by up to 5% on the reads and are otherwise unchanged; the
+baselines were not re-accepted.
 
 ### "The database failed" was three exception types, and a manager context was a lesser one (November 2026)
 
