@@ -8,18 +8,6 @@ noted otherwise. Everything under "Open" is still true of the code.
 
 ## Open
 
-### SQL Server's connections enable MARS, which nothing in Nucleus needs (November 2026)
-
-Measured, not changed. Every connection is opened with `MultipleActiveResultSets`. With it off,
-every test passes on every engine, and the same neutral code runs on PostgreSQL, whose driver
-allows one active command per connection. One run of the SQL Server benchmarks with it off, at
-packet size 8000, medians in ms: flat 1000 from 18.5 to 12, stream 1000 from 18.5 to 11, graph
-100x10 from 20 to 17, bulk 20000 from 1,620 to 1,416, an update of one line in each of 50 parents
-unchanged at 32. What it would break: a caller that runs another command on a context of its own
-while a stream on that context is still open, which works on SQL Server today and fails on
-PostgreSQL. No test covers that. Turning it off is a behaviour change on SQL Server and waits on
-a decision.
-
 ### Limits by design that a consumer must allow for (November 2026)
 
 Not defects, but each changes what a consumer writes, so each is in the guide's known limits and
@@ -567,6 +555,43 @@ What the failure contract below ("A database failure was a bare Exception") does
   `StatementTimeoutSeconds` and `SchemaCommandTimeoutSeconds`.
 
 ## Fixed
+
+### SQL Server's connections enabled MARS, which nothing in Nucleus needed (November 2026)
+
+Measured. Every connection was opened with `MultipleActiveResultSets`. It is now off. The SQL
+Server read benchmarks on the test server, one build alternating between the two, three passes
+each, at packet size 8000, medians in ms on net10.0:
+
+| Scenario | MARS on | MARS off |
+|---|---|---|
+| flat 1000 | 17.8 | 12.2 |
+| stream 1000 | 18.7 | 11.7 |
+| graph 100x10 | 20.1 | 15.3 |
+| lazy include 100 | 19.2 | 15.9 |
+| paged 50 of 1000 with total | 15.0 | 14.0 |
+| by id x50 | 199 | 193 |
+| lazy first read x20 | 90 | 86 |
+
+The save benchmarks were not alternated. Two passes with it off, against the packet size
+comparison's passes with it on: bulk 20000 at 1,410 and 1,480 against 1,620, and no clear
+difference in the rest.
+
+What it allowed: a load or a second stream on a context whose own stream
+(`IDataContext.StreamAsync`) was still open. Probed on every engine before the change: SQL
+Server ran them; PostgreSQL failed them as a `DatabaseException`, as if the database had failed;
+SQLite ran them; and a save beside an open stream failed on all three with the driver's
+`InvalidOperationException`, because the context's command was the stream's. Now a root counts
+its tree's open streams and `DbDataContext.EnsureActive` refuses anything else on the tree with a
+`DataContextException` of kind `StreamOpen`, the same on every engine, before the operation's
+rollback filter, so the transaction is left as it was. This takes from SQLite a read beside a
+stream that happened to work. The manager's streams run on a context of their own and are not
+affected. Cover: `OpenStreamIntegrationTests`, on every provider.
+
+Not explained: the read suite run straight after the save suite measured flat 1000 at 58 and 71
+ms and the page of 50 at 92 and 122 ms, in both of two passes, where the read suite run alone
+measures 12 and 14 every time. The same shape appeared once during the packet size comparison
+and was put down to a disturbed run. The cause is not known; the graph reads in the same runs
+were not affected.
 
 ### SQL Server's connections used 1,500-byte packets (November 2026)
 

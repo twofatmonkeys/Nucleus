@@ -30,6 +30,9 @@ namespace TFM.Nucleus.IntegrationTests.Postgres
     public sealed class PostgresContextSaveIntegrationTests(PostgresFixture fixture) : ContextSaveIntegrationTests(fixture);
 
     [Collection(PostgresCollection.Name)]
+    public sealed class PostgresOpenStreamIntegrationTests(PostgresFixture fixture) : OpenStreamIntegrationTests(fixture);
+
+    [Collection(PostgresCollection.Name)]
     public sealed class PostgresManagerLoadIntegrationTests(PostgresFixture fixture) : ManagerLoadIntegrationTests(fixture);
 
     [Collection(PostgresCollection.Name)]

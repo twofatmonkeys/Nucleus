@@ -40,6 +40,9 @@ namespace TFM.Nucleus.Data.Providers
         private bool _committed = false;
         // On a root, whether its transaction has ended, committed or rolled back.
         private bool _completed = false;
+        // On a root, how many streams of its tree are open. The connection is theirs until they
+        // close: no engine's driver runs a second command on it, so nothing else is run.
+        private int _openStreams;
         private bool _isInitialized = false;
         private DbTransaction? _transaction;
         private DbCommand? _command;
@@ -942,13 +945,22 @@ namespace TFM.Nucleus.Data.Providers
             return false;
         }
 
-        /// <summary>Refuses to run anything on a tree whose transaction has ended.</summary>
+        /// <summary>
+        /// Refuses to run anything on a tree whose transaction has ended, or whose connection an
+        /// open stream holds. Called before an operation's rollback filter, so a refusal leaves
+        /// the transaction as it was.
+        /// </summary>
         private void EnsureActive()
         {
-            if (_useTransaction && Root._completed)
+            var root = Root;
+            if (_useTransaction && root._completed)
                 throw new DataContextException(
                     "The context's transaction has already been committed or rolled back; open a new context.",
                     DataContextErrorKind.TransactionCompleted);
+            if (root._openStreams != 0)
+                throw new DataContextException(
+                    "A stream on this context's connection is still open. Read it to its end or dispose it before running anything else on the context, or use another context.",
+                    DataContextErrorKind.StreamOpen);
         }
 
         #endregion
@@ -1163,52 +1175,63 @@ namespace TFM.Nucleus.Data.Providers
 
             var row = new StreamingRow(RowNames(dbQuery));
 
-            DbDataReader? reader = null;
+            // The connection is the stream's from here until its reader closes, which is when the
+            // caller reads the last row or disposes the enumerator.
+            var root = Root;
+            root._openStreams++;
             try
             {
-                reader = await command.ExecuteReaderAsync(CommandBehavior.Default, cancellationToken);
-            }
-            catch (Exception ex)
-            {
-                throw Failure($"Error streaming Query from DB. {ex.Message}", ex, DatabaseOperation.Read, cancellationToken);
-            }
-
-            await using (reader)
-            {
-                // A failure reading a row dooms a transactional context, as a failed command does,
-                // and is translated as a failed read is. An iterator cannot catch around a yield,
-                // so the read is caught on its own, and the flag is false whenever a read is under
-                // way and true only while the caller holds a row or once all are read: a caller
-                // that stops early leaves it true.
-                var settled = false;
+                DbDataReader? reader = null;
                 try
                 {
-                    while (true)
-                    {
-                        settled = false;
-                        bool more;
-                        try
-                        {
-                            more = reader.HasRows && await reader.ReadAsync(cancellationToken);
-                            if (more)
-                                ReadAnyRow(reader, row.Values, dbQuery);
-                        }
-                        catch (Exception ex)
-                        {
-                            throw Failure($"Error streaming Query from DB. {ex.Message}", ex, DatabaseOperation.Read, cancellationToken);
-                        }
-                        if (!more)
-                            break;
-                        settled = true;
-                        yield return row;
-                    }
-                    settled = true;
+                    reader = await command.ExecuteReaderAsync(CommandBehavior.Default, cancellationToken);
                 }
-                finally
+                catch (Exception ex)
                 {
-                    if (!settled)
-                        Doom();
+                    throw Failure($"Error streaming Query from DB. {ex.Message}", ex, DatabaseOperation.Read, cancellationToken);
                 }
+
+                await using (reader)
+                {
+                    // A failure reading a row dooms a transactional context, as a failed command does,
+                    // and is translated as a failed read is. An iterator cannot catch around a yield,
+                    // so the read is caught on its own, and the flag is false whenever a read is under
+                    // way and true only while the caller holds a row or once all are read: a caller
+                    // that stops early leaves it true.
+                    var settled = false;
+                    try
+                    {
+                        while (true)
+                        {
+                            settled = false;
+                            bool more;
+                            try
+                            {
+                                more = reader.HasRows && await reader.ReadAsync(cancellationToken);
+                                if (more)
+                                    ReadAnyRow(reader, row.Values, dbQuery);
+                            }
+                            catch (Exception ex)
+                            {
+                                throw Failure($"Error streaming Query from DB. {ex.Message}", ex, DatabaseOperation.Read, cancellationToken);
+                            }
+                            if (!more)
+                                break;
+                            settled = true;
+                            yield return row;
+                        }
+                        settled = true;
+                    }
+                    finally
+                    {
+                        if (!settled)
+                            Doom();
+                    }
+                }
+            }
+            finally
+            {
+                root._openStreams--;
             }
         }
 
@@ -1506,6 +1529,8 @@ namespace TFM.Nucleus.Data.Providers
         ChildContextOpen = 80,
         /// <summary>A transactional context was opened inside an ambient transaction (a TransactionScope), which its own transaction would escape.</summary>
         AmbientTransaction = 90,
+        /// <summary>Something was run on a context while a stream on its connection was still open.</summary>
+        StreamOpen = 100,
     }
 
     /// <summary>

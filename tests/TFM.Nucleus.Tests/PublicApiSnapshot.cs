@@ -1400,6 +1400,7 @@
                 "  TFM.Nucleus.Data.Providers.DataContextErrorKind::public static const TFM.Nucleus.Data.Providers.DataContextErrorKind CurrentConnectionIsNull",
                 "  TFM.Nucleus.Data.Providers.DataContextErrorKind::public static const TFM.Nucleus.Data.Providers.DataContextErrorKind InvalidIQueryType",
                 "  TFM.Nucleus.Data.Providers.DataContextErrorKind::public static const TFM.Nucleus.Data.Providers.DataContextErrorKind MissingResultSet",
+                "  TFM.Nucleus.Data.Providers.DataContextErrorKind::public static const TFM.Nucleus.Data.Providers.DataContextErrorKind StreamOpen",
                 "  TFM.Nucleus.Data.Providers.DataContextErrorKind::public static const TFM.Nucleus.Data.Providers.DataContextErrorKind TransactionCompleted",
                 "  TFM.Nucleus.Data.Providers.DataContextErrorKind::public static const TFM.Nucleus.Data.Providers.DataContextErrorKind TransactionDoomed",
                 "  TFM.Nucleus.Data.Providers.DataContextException::TFM.Nucleus.Data.Providers.DataContextErrorKind Kind { get; }",

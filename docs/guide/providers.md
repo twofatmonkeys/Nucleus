@@ -210,7 +210,7 @@ inside a scope as before.
 Every option except `UseIntegratedSecurity`, `PacketSize`, `BulkBatchSize`,
 `ConnectTimeoutSeconds` and `ReadCommittedSnapshotOnCreate` is one of the shared ones.
 
-Connections are built with `TrustServerCertificate`, MARS enabled and 4 connect retries. A raw
+Connections are built with `TrustServerCertificate`, MARS off and 4 connect retries. A raw
 `ConnectionString` keeps its own settings for those, for `PacketSize` and for the connect timeout;
 only its pool size and `Enlist` are replaced. The
 driver's connect retries reconnect a connection that broke while idle; they do not retry an open.

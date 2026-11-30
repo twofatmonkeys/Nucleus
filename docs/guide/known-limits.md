@@ -35,6 +35,12 @@ finding in [`docs/code-review-findings.md`](../code-review-findings.md), which h
 - **A child context shares its root's connection.** A context opened with `ContextOptions.Parent`
   runs on its root's connection and transaction, so the tree commits or rolls back as one. Use one
   context of a tree at a time; they cannot run commands concurrently.
+- **A stream holds its context until it ends.** While a stream from `IDataContext.StreamAsync` is
+  open, anything else run on that context, or on another context of its transaction, throws a
+  `DataContextException` of kind `StreamOpen`, on every engine. Read the stream to its end or
+  dispose it first, or run the other work on another context. This is only about a context you
+  hold: `LoadStreamAsync` and a row read's `StreamAsync` on the manager stream on a context of
+  their own, so the manager can be used freely inside their loops.
 - **An asynchronous execute skips a hand-built query without a table schema.**
   `ExecuteQueryAsync` runs nothing for a query whose table schema is not set, and does not say so;
   `ExecuteQuery` runs it. Every query Nucleus builds has one.

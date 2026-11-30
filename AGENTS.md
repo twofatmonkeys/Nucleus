@@ -123,7 +123,12 @@ connection and transaction, so a tree is one transaction; it only votes with its
 oversized write the bulk engine cannot take runs its parts in order on its own context, on every
 engine: there is no parallel write path, because parts on connections of their own could not
 commit as one. A read leaves the connection open, because closing it with the reader ended the
-transaction. A dialect whose indexes carry no
+transaction. A stream holds its tree's connection until its reader closes (the root counts its
+open streams), and `EnsureActive`, which every operation calls first and outside its rollback
+filter, refuses anything else meanwhile with `DataContextErrorKind.StreamOpen`: no engine runs a
+second command on a connection (SQL Server's connections have MARS off, which measured a third
+off a read of 1,000 rows), and one refusal on every engine replaces three drivers' own answers.
+A dialect whose indexes carry no
 included columns sets `ISchemaDialect.SupportsIncludedColumns` false: its `[TableIndex]` indexes
 are created and compared by their keys alone. A dialect that sets
 `ISchemaDialect.IndexesCarrySoftDeleteFlag` (SQL Server, where it was measured to pay) includes

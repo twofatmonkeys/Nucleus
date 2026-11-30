@@ -30,6 +30,9 @@ namespace TFM.Nucleus.IntegrationTests.SqlServer
     public sealed class SqlServerContextSaveIntegrationTests(SqlServerFixture fixture) : ContextSaveIntegrationTests(fixture);
 
     [Collection(SqlServerCollection.Name)]
+    public sealed class SqlServerOpenStreamIntegrationTests(SqlServerFixture fixture) : OpenStreamIntegrationTests(fixture);
+
+    [Collection(SqlServerCollection.Name)]
     public sealed class SqlServerManagerLoadIntegrationTests(SqlServerFixture fixture) : ManagerLoadIntegrationTests(fixture);
 
     [Collection(SqlServerCollection.Name)]
