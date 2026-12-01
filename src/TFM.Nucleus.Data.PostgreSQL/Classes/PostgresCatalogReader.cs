@@ -35,7 +35,8 @@ namespace TFM.Nucleus.Data.PostgreSQL
             "SELECT t.relname, i.relname, a.attname, ix.indisunique, " +
             "coalesce(pg_index_column_has_property(i.oid, array_position(ix.indkey::int2[], a.attnum) - array_lower(ix.indkey::int2[], 1) + 1, 'desc'), false), " +
             "ix.indpred IS NOT NULL, " +
-            "array_position(ix.indkey::int2[], a.attnum) - array_lower(ix.indkey::int2[], 1) + 1 AS position, ix.indnkeyatts " +
+            "array_position(ix.indkey::int2[], a.attnum) - array_lower(ix.indkey::int2[], 1) + 1 AS position, ix.indnkeyatts, " +
+            "coalesce(pg_index_column_has_property(i.oid, array_position(ix.indkey::int2[], a.attnum) - array_lower(ix.indkey::int2[], 1) + 1, 'nulls_first'), false) " +
             "FROM pg_index ix " +
             "JOIN pg_class i ON i.oid = ix.indexrelid " +
             "JOIN pg_class t ON t.oid = ix.indrelid " +
@@ -45,8 +46,8 @@ namespace TFM.Nucleus.Data.PostgreSQL
             @"AND (i.relname LIKE 'NCI\_%' OR i.relname LIKE 'UQ\_%' OR i.relname LIKE 'NIX\_%')";
 
         // Every Nucleus-named foreign key (FK_*) of the schema, one row per key: each is on one
-        // column. confdeltype is 'a' for NO ACTION and 'n' for SET NULL; convalidated is false
-        // for a key added NOT VALID.
+        // column. confdeltype is 'r' for RESTRICT, which is how a key that takes no action is
+        // written here, and 'n' for SET NULL; convalidated is false for a key added NOT VALID.
         private static string ForeignKeyQuery(string schema) =>
             "SELECT t.relname, c.conname, a.attname, rt.relname, ra.attname, c.confdeltype::text, c.convalidated " +
             "FROM pg_constraint c " +
@@ -65,9 +66,9 @@ namespace TFM.Nucleus.Data.PostgreSQL
                 ColumnName = r.GetString(2),
                 ReferencedTableName = r.GetString(3),
                 ReferencedColumnName = r.GetString(4),
-                // A cascade, a restrict or a default, which Nucleus never creates, reads as
-                // neither, so the key is replaced.
-                OnDelete = r.GetString(5) switch { "a" => ForeignKeyAction.NoAction, "n" => ForeignKeyAction.SetNull, _ => (ForeignKeyAction)(-1) },
+                // A cascade or a default, which Nucleus never creates, and a NO ACTION key, which
+                // it created before it wrote RESTRICT, read as neither, so the key is replaced.
+                OnDelete = r.GetString(5) switch { "r" => ForeignKeyAction.NoAction, "n" => ForeignKeyAction.SetNull, _ => (ForeignKeyAction)(-1) },
                 IsChecked = r.GetBoolean(6),
             }, async, cancellationToken);
 
@@ -135,6 +136,9 @@ namespace TFM.Nucleus.Data.PostgreSQL
                 HasFilter = r.GetBoolean(5),
                 KeyOrdinal = r.GetInt32(6) <= r.GetInt16(7) ? r.GetInt32(6) : 0,
                 IsIncluded = r.GetInt32(6) > r.GetInt16(7),
+                // Low is first on an ascending key and last on a descending one. An included
+                // column orders nothing.
+                NullsSortLow = r.GetInt32(6) > r.GetInt16(7) || r.GetBoolean(8) != r.GetBoolean(4),
             }, async, cancellationToken);
 
         /// <summary>The (table, index) names of every full-text index in the schema.</summary>

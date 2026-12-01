@@ -1,0 +1,54 @@
+{
+  "commit": "997bfa1-dirty",
+  "acceptedOn": "2026-11-30",
+  "scenarios": {
+    "by id x50": {
+      "medianMs": 188.03,
+      "allocatedBytes": 12769136
+    },
+    "children by parent x20": {
+      "medianMs": 94.1,
+      "allocatedBytes": 771856
+    },
+    "count by parent x20": {
+      "medianMs": 85.41,
+      "allocatedBytes": 682256
+    },
+    "flat 1000": {
+      "medianMs": 12.31,
+      "allocatedBytes": 1027968
+    },
+    "flat 1000 sync": {
+      "medianMs": 12.53,
+      "allocatedBytes": 1520976
+    },
+    "graph 100 children excluded": {
+      "medianMs": 5.85,
+      "allocatedBytes": 168136
+    },
+    "graph 100x10": {
+      "medianMs": 16.04,
+      "allocatedBytes": 1303072
+    },
+    "lazy first read x20": {
+      "medianMs": 83.31,
+      "allocatedBytes": 5370136
+    },
+    "lazy include 100": {
+      "medianMs": 16.34,
+      "allocatedBytes": 1283128
+    },
+    "lazy listing 100": {
+      "medianMs": 5.25,
+      "allocatedBytes": 165552
+    },
+    "paged 50 of 1000 with total": {
+      "medianMs": 13.8,
+      "allocatedBytes": 337128
+    },
+    "stream 1000": {
+      "medianMs": 11.24,
+      "allocatedBytes": 1008920
+    }
+  }
+}

@@ -26,11 +26,21 @@ finding in [`docs/code-review-findings.md`](../code-review-findings.md), which h
   cancellation) marks it for rollback, but an exception in your own code between two saves does
   not, so disposing it commits the first and logs a warning. Set `RequireCommit` on the provider's
   options and a context disposed without a commit rolls back instead; v3 makes that the only
-  behaviour. Work done through a caller-owned context evicts no `[Cacheable]` cache. A single
+  behaviour. A single
   type's batch belongs in `SaveAsync(objs, token)` instead, which has neither problem.
+
+- **A context a provider hands out directly is not the manager's.** Only a context from
+  `IObjectDataManager.CreateContextAsync<T>` audits what it saved and evicts the `[Cacheable]`
+  caches of what it wrote. Application code has no reason to take one from a provider.
 - **A child context shares its root's connection.** A context opened with `ContextOptions.Parent`
   runs on its root's connection and transaction, so the tree commits or rolls back as one. Use one
   context of a tree at a time; they cannot run commands concurrently.
+- **A stream holds its context until it ends.** While a stream from `IDataContext.StreamAsync` is
+  open, anything else run on that context, or on another context of its transaction, throws a
+  `DataContextException` of kind `StreamOpen`, on every engine. Read the stream to its end or
+  dispose it first, or run the other work on another context. This is only about a context you
+  hold: `LoadStreamAsync` and a row read's `StreamAsync` on the manager stream on a context of
+  their own, so the manager can be used freely inside their loops.
 - **An asynchronous execute skips a hand-built query without a table schema.**
   `ExecuteQueryAsync` runs nothing for a query whose table schema is not set, and does not say so;
   `ExecuteQuery` runs it. Every query Nucleus builds has one.
@@ -53,12 +63,38 @@ finding in [`docs/code-review-findings.md`](../code-review-findings.md), which h
 - **After `CommitOutcomeUnknown`, the objects are left unsaved.** The commit may have taken effect.
   Load the rows to find out before saving again: a new object that did commit fails a second insert
   with a `UniqueViolationException` on its key.
+- **A provider whose first initialisation failed is initialised again on its next use only while
+  the database could not be reached.** A failure that left the schema in a known state (not
+  current, or an error while updating it) is reported on every use until the application calls
+  `InitializeDataProviderAsync` again.
 - **SQLite has no statement time limit.** Its driver's command timeout is the wait for the write
   lock (`BusyTimeoutSeconds`), so `StatementTimeoutSeconds` is ignored, a long statement runs until
   it finishes, and a cancelled token does not stop one under way.
 
 ## Reading
 
+- **On SQL Server, a long list of dates, decimals or mixed types is refused.** A list goes as one
+  parameter for Guids, `int` and `long` values, enums and text up to 4,000 characters. A list of
+  anything else still sends a parameter per value, and over the provider's limit (about 2,000
+  values) it throws `InvalidQueryException` before the query runs. Compare a range instead
+  (`x.Day >= from && x.Day < to`), or split that list. The other engines have the same rule for
+  fewer types: PostgreSQL for dates, at 30,000 values, and SQLite for decimals and floating-point
+  numbers, at 2,000.
+- **A deep page costs in proportion to the rows it skips.** On PostgreSQL a page 50,000 rows deep
+  by an indexed column took 49 ms where a first page took 0.3 ms, because each row passed is
+  visited. A feed that goes deep should page by key: a `Where` on the last value seen, the same
+  `OrderBy`, then `Take`.
+- **A negated list does not match a row whose column is null.** `!names.Contains(x.Name)` leaves
+  out the rows with no name, as `x.Name != "a"` does, where the same expression over objects in
+  memory would keep them. Add `|| x.Name == null` to keep them.
+- **A negated group or text match does not match a row one of its terms cannot be said of.**
+  `!(x.Name == "a" && x.Quantity > 1)` leaves out a row with no name and a quantity over 1, and
+  `!x.Name.Contains("a")` leaves out a row with no name, as `x.Name != "a"` does, where the same
+  expression over objects in memory would keep it or throw. Add `|| x.Name == null` to keep them.
+- **On SQL Server, a long text list is compared under the database's default collation**, the
+  collation its list type was created with. A column given another collation by hand fails the
+  query with SQL Server's collation conflict error once the list passes 200 values. Nucleus
+  creates every text column with the default, so this needs a column altered outside it.
 - **Text sorts by each engine's own rules.** An `OrderBy` on a text column is written as the
   engine's plain `ORDER BY`, so the order follows the column's collation: case-insensitive under
   SQL Server's usual collations, the database's locale on PostgreSQL, and by code point on SQLite,
@@ -97,6 +133,10 @@ finding in [`docs/code-review-findings.md`](../code-review-findings.md), which h
   removal's delete runs first, so a replacement with the same unique value does not collide, and
   the reference still points at the row then. Clear the reference in one save and remove the row
   in the next.
+- **On PostgreSQL, a large delete is slower with foreign keys.** PostgreSQL checks every deleted
+  row another table's key points at, about 6 microseconds a row as measured: a delete of 50
+  parents and their 1,000 children takes about 10 ms with no keys and 16-18 ms with them. A
+  delete of many thousands of such rows takes that much longer; the keys are still worth it.
 - **A bulk batch whose new rows point at each other and set different columns can be refused.**
   The bulk engine writes each set of columns as its own statement, so a row can be written before
   a row it points at that sets other columns. Give the batch's rows the same columns, or save the

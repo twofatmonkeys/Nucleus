@@ -1,0 +1,46 @@
+{
+  "commit": "997bfa1-dirty",
+  "acceptedOn": "2026-11-30",
+  "scenarios": {
+    "batch 100": {
+      "medianMs": 56.91,
+      "allocatedBytes": 1150560
+    },
+    "build only 100x10": {
+      "medianMs": 1.8,
+      "allocatedBytes": 6348312
+    },
+    "bulk 20000": {
+      "medianMs": 1410.23,
+      "allocatedBytes": 111474416
+    },
+    "delete cascade 50x20": {
+      "medianMs": 98.76,
+      "allocatedBytes": 35512
+    },
+    "graph insert 50x20": {
+      "medianMs": 104.82,
+      "allocatedBytes": 3743104
+    },
+    "graph remove one line x50": {
+      "medianMs": 29.5,
+      "allocatedBytes": 1037560
+    },
+    "graph update one line x50": {
+      "medianMs": 35.15,
+      "allocatedBytes": 1239928
+    },
+    "nested insert 30x10x3": {
+      "medianMs": 167.06,
+      "allocatedBytes": 5941024
+    },
+    "single x20": {
+      "medianMs": 660.5,
+      "allocatedBytes": 794048
+    },
+    "sync split 1000": {
+      "medianMs": 333.25,
+      "allocatedBytes": 10763608
+    }
+  }
+}

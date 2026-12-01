@@ -22,6 +22,7 @@ namespace TFM.Nucleus.Data
         StartsWith = 11,      // for string.StartsWith()
         EndsWith = 12,        // for string.EndsWith()
         EqualsIgnoreCase = 13,
+        NotIn = 14,           // for !List.Contains() -> NOT IN clause
         Empty = 99,
     }
 }

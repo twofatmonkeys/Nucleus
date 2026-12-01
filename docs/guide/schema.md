@@ -141,7 +141,9 @@ for, for:
 
 `[ForeignKey(false)]` leaves a reference without its key, and `[ForeignKey(OnDelete = ForeignKeyAction.SetNull)]`
 has the database set the column to null when the row it points at is deleted (not on a child's
-`Parent`). Every key is `ON DELETE NO ACTION` otherwise: there is no cascade, because Nucleus
+`Parent`). Every key takes no action otherwise (`ON DELETE NO ACTION`, written `ON DELETE
+RESTRICT` on PostgreSQL, which refuses the same deletes and checks them in half the time): there
+is no cascade, because Nucleus
 deletes owned rows itself, keeping each type's hard or soft rule. Every key column is indexed, so
 a delete of the row it points at does not scan the table; an existing link column gains its index
 at the next start.

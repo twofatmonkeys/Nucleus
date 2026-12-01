@@ -113,6 +113,26 @@ namespace TFM.Nucleus.IntegrationTests
         /// <summary>The SQL Server test database, typed for its SQL Server-only members.</summary>
         public SqlServerTestDatabase SqlServer => NucleusTestDatabase.SqlServer;
 
+        /// <summary>
+        /// Drops this database's cached plans, so a suite starts from the same place whatever ran
+        /// before it. A plan is cached by its statement's text, and plans left by an earlier run
+        /// (found or pushed out by a run on another database) once made the same save measure
+        /// 150 ms or 570 ms. The warm-up round then compiles each statement once.
+        /// First it rebuilds the benchmark tables' indexes, which is this engine's vacuum: SQL
+        /// Server only marks a deleted row and clears it from its page in the background, so a
+        /// read suite run straight after the save suite scanned 3,000 to 4,000 pages of the
+        /// 270,000 rows that suite had deleted, and a read of 1,000 rows measured 71 ms, not 12.
+        /// </summary>
+        internal override async Task SettleAsync(CancellationToken token)
+        {
+            await Database.ExecuteAsync(
+                "DECLARE @rebuild nvarchar(max) = N''; " +
+                "SELECT @rebuild = @rebuild + N'ALTER INDEX ALL ON ' + QUOTENAME(SCHEMA_NAME(schema_id)) + N'.' + QUOTENAME(name) + N' REBUILD; ' " +
+                "FROM sys.tables WHERE name LIKE N'%[_]IntBench%'; " +
+                "EXEC sp_executesql @rebuild;", token);
+            await Database.ExecuteAsync("ALTER DATABASE SCOPED CONFIGURATION CLEAR PROCEDURE_CACHE", token);
+        }
+
         /// <summary>A second stack on the same database with its SQL Server settings changed by <paramref name="configure"/>.</summary>
         public Task<NucleusTestStack> StartStackAsync(Action<SQLConfiguration> configure)
         {

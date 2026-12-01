@@ -1,0 +1,46 @@
+{
+  "commit": "db71a49-dirty",
+  "acceptedOn": "2026-12-01",
+  "scenarios": {
+    "batch 100": {
+      "medianMs": 56.48,
+      "allocatedBytes": 1330904
+    },
+    "build only 100x10": {
+      "medianMs": 3.85,
+      "allocatedBytes": 7146448
+    },
+    "bulk 20000": {
+      "medianMs": 568.21,
+      "allocatedBytes": 98387360
+    },
+    "delete cascade 50x20": {
+      "medianMs": 4.12,
+      "allocatedBytes": 38400
+    },
+    "graph insert 50x20": {
+      "medianMs": 54.14,
+      "allocatedBytes": 8700376
+    },
+    "graph remove one line x50": {
+      "medianMs": 47.84,
+      "allocatedBytes": 1044464
+    },
+    "graph update one line x50": {
+      "medianMs": 50.77,
+      "allocatedBytes": 1306456
+    },
+    "nested insert 30x10x3": {
+      "medianMs": 54.43,
+      "allocatedBytes": 10008592
+    },
+    "single x20": {
+      "medianMs": 94.93,
+      "allocatedBytes": 906816
+    },
+    "sync split 1000": {
+      "medianMs": 100.78,
+      "allocatedBytes": 12534136
+    }
+  }
+}

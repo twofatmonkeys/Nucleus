@@ -31,6 +31,21 @@ namespace TFM.Nucleus.Tests
 
         private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
+        /// <summary>
+        /// A projection is refused by name, as every other operator that is not translated is.
+        /// It once failed the adaptor's generic constraint with an ArgumentException.
+        /// </summary>
+        [Fact]
+        public void AProjection_IsRefusedAsNotSupported()
+        {
+            IQueryable<TestWidget> widgets = Widgets(2);
+
+            var toColumn = Assert.Throws<NotSupportedException>(() => widgets.Select(w => w.Name));
+            Assert.Contains("Rows<TestWidget>()", toColumn.Message);
+            Assert.Throws<NotSupportedException>(() => widgets.Where(w => w.Quantity > 1).Select(w => new { w.ID, w.Name }));
+            Assert.Throws<NotSupportedException>(() => widgets.Cast<object>());
+        }
+
         [Fact]
         public async Task ListAndArray()
         {

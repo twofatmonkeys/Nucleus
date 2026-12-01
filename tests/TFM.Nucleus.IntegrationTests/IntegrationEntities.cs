@@ -16,6 +16,15 @@ namespace TFM.Nucleus.IntegrationTests
         public string? Name { get => GetValue<string>(); set => SetValue(value); }
     }
 
+    /// <summary>A cached type, for what evicts its cache.</summary>
+    [Cacheable]
+    [Deletable]
+    public class IntCachedTag : CoreObject<IntCachedTag>
+    {
+        [DatabaseColumn]
+        public string? Name { get => GetValue<string>(); set => SetValue(value); }
+    }
+
     [Deletable(DeleteBehavior.Soft)]
     public class IntSoftItem : CoreObject<IntSoftItem>
     {
@@ -114,6 +123,14 @@ namespace TFM.Nucleus.IntegrationTests
 
         [DatabaseColumn]
         public int Quantity { get => GetValue<int>(); set => SetValue(value); }
+    }
+
+    /// <summary>A row with a full-text column, which Contains searches through the engine's index.</summary>
+    [Deletable]
+    public class IntSearchNote : CoreObject<IntSearchNote>
+    {
+        [DatabaseColumn(FullTextSearch = true)]
+        public string? Body { get => GetValue<string>(); set => SetValue(value); }
     }
 }
 

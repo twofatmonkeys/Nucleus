@@ -130,6 +130,24 @@ namespace TFM.Nucleus.IntegrationTests
         }
 
         [Fact]
+        public async Task ContextDelete_OfANewObject_DeletesNothing()
+        {
+            fixture.RequireSettings();
+            var name = Tag("new");
+            await fixture.Manager!.SaveAsync(new IntHardItem { Name = name });
+
+            await using (var context = await fixture.Provider!.CreateContextAsync(ContextOptions.Transactional))
+            {
+                // No row to delete, so no statement: as the manager's delete skips it.
+                await context.DeleteAsync(new IntHardItem { Name = name }, TestContext.Current.CancellationToken);
+                context.Delete(new IntHardItem { Name = name });
+                await context.CommitAsync(TestContext.Current.CancellationToken);
+            }
+
+            Assert.Single(fixture.Manager.Get<IntHardItem>().Where(x => x.Name == name).ToList());
+        }
+
+        [Fact]
         public async Task DeleteWhereAsync_PredicateMatchingEveryRow_IsRefusedAndDeletesNothing()
         {
             var manager = fixture.RequireManager();
