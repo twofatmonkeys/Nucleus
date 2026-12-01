@@ -1,46 +1,46 @@
 {
-  "commit": "ee8f8ff-dirty",
-  "acceptedOn": "2026-11-27",
+  "commit": "db71a49-dirty",
+  "acceptedOn": "2026-12-01",
   "scenarios": {
     "batch 100": {
-      "medianMs": 15.85,
+      "medianMs": 13.72,
       "allocatedBytes": 2888104
     },
     "build only 100x10": {
-      "medianMs": 4.2,
+      "medianMs": 3.23,
       "allocatedBytes": 6747440
     },
     "bulk 20000": {
-      "medianMs": 3021.7,
-      "allocatedBytes": 2058750984
+      "medianMs": 3132.44,
+      "allocatedBytes": 2058744520
     },
     "delete cascade 50x20": {
-      "medianMs": 8.34,
+      "medianMs": 5.01,
       "allocatedBytes": 134400
     },
     "graph insert 50x20": {
-      "medianMs": 154.17,
-      "allocatedBytes": 54367384
+      "medianMs": 88.33,
+      "allocatedBytes": 54366600
     },
     "graph remove one line x50": {
-      "medianMs": 4.03,
-      "allocatedBytes": 1135384
+      "medianMs": 3.16,
+      "allocatedBytes": 1134656
     },
     "graph update one line x50": {
-      "medianMs": 5.05,
+      "medianMs": 3.09,
       "allocatedBytes": 1534464
     },
     "nested insert 30x10x3": {
-      "medianMs": 105.13,
+      "medianMs": 94.65,
       "allocatedBytes": 60601536
     },
     "single x20": {
-      "medianMs": 49.1,
+      "medianMs": 52.83,
       "allocatedBytes": 946032
     },
     "sync split 1000": {
-      "medianMs": 175.71,
-      "allocatedBytes": 95547624
+      "medianMs": 152.32,
+      "allocatedBytes": 95547296
     }
   }
 }
