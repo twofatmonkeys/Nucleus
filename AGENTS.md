@@ -435,8 +435,16 @@ dotnet test  TFM.Nucleus.slnx --configuration Release --no-build
 ```
 
 Restore needs `GITHUB_USER` and `GITHUB_TOKEN` in the environment: `nuget.config` reads the
-GitHub Packages credential from them. Since the store packages moved out (November 2026) nothing
-here restores from that feed; everything is an in-repo project reference or comes from nuget.org.
+GitHub Packages credential from them. The only packages restored from that feed are the seven
+released Nucleus packages a pack is compared with (see the baseline rule below); every build
+dependency is an in-repo project reference or comes from nuget.org.
+
+For a change to the public surface, pack as well, which is what the pull request build does. It
+compares each package with the released baseline and fails on a break:
+
+```powershell
+dotnet pack TFM.Nucleus.slnx --configuration Release --no-build --output $env:TEMP\nucleus-packages
+```
 
 Warnings become errors only when `ContinuousIntegrationBuild=true`. To reproduce what CI enforces:
 
@@ -523,8 +531,11 @@ create in the temp folder and delete, so they need no configuration and run in C
 `Directory.Build.props` suppresses one warning, IDE0040, and `tests\Directory.Build.props`
 suppresses xUnit1051. Both are mechanical style edits rather than defects; see
 `docs\code-review-findings.md`. `src\Directory.Build.props` suppresses CS1591, so a public
-member without an XML comment does not fail the build. Nothing else is suppressed, so a nullable
-warning or an analyzer warning in new code fails CI.
+member without an XML comment does not fail the build, and CP0003 for a build that carries the
+`MAJOR.0.0.0` placeholder version only: package validation's "assembly version should be equal to
+or higher than the baseline's" can only fail on a local or pull request build and says nothing
+about the code, while a release build has its real version and keeps the check. Nothing else is
+suppressed, so a nullable warning or an analyzer warning in new code fails CI.
 
 ## Modelling rules for consumers
 
@@ -644,6 +655,20 @@ warning or an analyzer warning in new code fails CI.
 - **Do not hardcode a version anywhere.** `VersionMajor` in `Directory.Build.props` is the only
   version value in the repo. CI supplies the rest. See `docs/versioning.md`. The seven packages
   share one version by design.
+  Exception, December 2026: `PackageValidationBaselineVersion` in `src\Directory.Build.props`
+  names one released version, which every pack is compared with. Reason: the store packages in
+  other repos are built against an older Nucleus than the site runs, and only a comparison with
+  a released package proves a build has not broken them. It names a version already shipped,
+  never the version being built, so the tag history is still the only source of what a build is
+  released as. The rule stands for everything else.
+- **Keep every release binary compatible with the baseline.** A pack fails on a public member
+  removed or changed since `PackageValidationBaselineVersion`, and on a type that left its
+  assembly without a `[TypeForwardedTo]`; the pull request build packs, so it fails there. The
+  baseline is the lowest Nucleus version any store package declares: raise it only when every
+  store's floor has passed it, or with `VersionMajor`. A deliberate break is recorded in a
+  `CompatibilitySuppressions.xml` beside the project, written only by
+  `-p:ApiCompatGenerateSuppressionFile=true`; the diff is the review. See
+  `docs/versioning.md`.
 - **Pin package references per target framework**, 8.0.x for `net8.0` and 10.0.x for `net10.0`, so
   consumers get assemblies built for their runtime rather than a lowest common denominator.
   Exception: `Microsoft.Data.SqlClient` is one unconditioned reference, because the package
