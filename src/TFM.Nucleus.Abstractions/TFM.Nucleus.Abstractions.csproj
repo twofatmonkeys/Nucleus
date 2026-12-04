@@ -30,6 +30,11 @@
   <ItemGroup>
     <!-- Keep the list to real test projects: every entry here is a hole in the assembly boundary. -->
     <InternalsVisibleTo Include="TFM.Nucleus.Tests" />
+    <!-- The one exception. The contract types a consumer codes against live here (the data
+         manager, the query adaptor, the row read), and the data layer implements what runs them
+         through internal interfaces (INucleusQueryOperators, IRowQueryRunner), so that running
+         them adds nothing to the public surface. -->
+    <InternalsVisibleTo Include="TFM.Nucleus.Data" />
   </ItemGroup>
 
 </Project>

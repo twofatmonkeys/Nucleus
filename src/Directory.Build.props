@@ -21,6 +21,35 @@
     <IncludeSymbols>false</IncludeSymbols>
   </PropertyGroup>
 
+  <PropertyGroup Label="Compatibility">
+    <!--
+      Every pack compares each package with the released one named here and fails on a removed or
+      changed public member, or a type that left its assembly without a forward. Additions pass.
+
+      This is the one version written in the repo, a stated exception to "do not hardcode a
+      version anywhere" (AGENTS.md, docs\versioning.md). The store packages in other repos are
+      built against an older Nucleus than the site runs, and only a comparison with a released
+      package proves a build has not broken them. It names a version already shipped, never the
+      version being built, so the tag history is still the only source of what a build is
+      released as.
+
+      Keep it at the lowest Nucleus version any store package declares. Raise it only when every
+      store's floor has passed it, or with VersionMajor. A deliberate break is recorded in a
+      CompatibilitySuppressions.xml beside the project, written only by
+      -p:ApiCompatGenerateSuppressionFile=true, so its diff is the review.
+    -->
+    <EnablePackageValidation>true</EnablePackageValidation>
+    <PackageValidationBaselineVersion>2.26.335.1</PackageValidationBaselineVersion>
+    <!--
+      CP0003 is "the assembly version should be equal to or higher than the baseline's". A local or
+      pull request build carries the MAJOR.0.0.0 placeholder, which is below every release, so the
+      check can only fail there and says nothing about the code. It is silenced for a placeholder
+      build only: a release build has its real version and keeps the check, and every API check
+      stays on in both.
+    -->
+    <NoWarn Condition="'$(VersionPrefix)' == '$(VersionMajor).0.0.0'">$(NoWarn);CP0003</NoWarn>
+  </PropertyGroup>
+
   <ItemGroup>
     <None Include="$(MSBuildThisFileDirectory)..\images\icon.png" Pack="true" PackagePath="\" Visible="false" />
     <None Include="$(MSBuildThisFileDirectory)..\LICENSE.txt" Pack="true" PackagePath="\" Visible="false" />

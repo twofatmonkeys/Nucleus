@@ -1,7 +1,10 @@
 name: Build & Test
 
-# Pull request gate. Nothing to configure: it builds and tests whatever solution is in the repo.
-# Deliberately does not pack or publish, so a pull request can never consume a version number.
+# Pull request gate. Nothing to configure: it builds, tests and packs whatever solution is in the
+# repo. It packs to prove the packages can be built, and in a repo that turns on package validation
+# (EnablePackageValidation with a baseline version) to fail a pull request that breaks the released
+# public surface. The packages go to the runner's temp folder and are thrown away with it: nothing
+# is uploaded, published or tagged, so a pull request can never consume a version number.
 # master, beta and alpha are ignored on push because tag-and-release.yml already builds and tests
 # every push to them.
 
@@ -111,3 +114,13 @@ jobs:
           name: test-results
           path: ${{ github.workspace }}/test-results
           if-no-files-found: ignore
+
+      # No version is passed, so the packages carry the MAJOR.0.0.0 placeholder a local build gets.
+      # A repo with a package validation baseline restores the baseline packages from GitHub
+      # Packages, which the job's packages: read permission covers. A pull request from a fork gets
+      # no access to that feed and fails at Restore, before this step.
+      - name: Pack
+        run: >
+          dotnet pack --configuration Release --no-build
+          -p:ContinuousIntegrationBuild=true
+          --output "${{ runner.temp }}/packages"

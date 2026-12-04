@@ -3,6 +3,24 @@
 What changed in behaviour, newest first, one section per piece of work. When upgrading, read down
 from the top until you reach a section you have already taken.
 
+## The data manager contract is in the Abstractions package
+
+- **These types moved from the `TFM.Nucleus.Data` assembly to `TFM.Nucleus.Abstractions`:**
+  `IObjectDataManager`, `IObjectDataAdaptor<T>`, `IAsyncQueryProvider`,
+  `ObjectDataAdaptorQueryableExtensions`, `RowQuery<T>`, `ResultRow`, `RowPage`, `MeasureKind`,
+  `Measure` and `ResultColumn`. Their names and namespaces are unchanged, and `TFM.Nucleus.Data`
+  forwards each one, so source compiles as it did and a package compiled against an earlier
+  release runs without a rebuild.
+- **What it allows:** a library built on Nucleus can reference `TFM.Nucleus.Abstractions` and
+  `TFM.Nucleus` alone, take `IObjectDataManager` from the host, and leave the data layer and the
+  provider to the application.
+- **A row read is run by the provider's base class.** `RowQuery<T>` now only describes a read;
+  the data layer builds and runs it. Every shipped provider is unaffected. An `IDataProvider`
+  written without the provider SDK's `RelationalDataProvider` has no row reads: `Rows<T>()`, and
+  `AnyAsync` and `CountAsync` on `Get<T>()`, throw `NotSupportedException`, including for a
+  predicate that matches nothing, which used to answer without asking the provider.
+- **What to change:** nothing.
+
 ## A context with an open stream refuses anything else
 
 - **SQL Server's connections no longer enable MARS** (multiple active result sets). Nothing in

@@ -56,7 +56,18 @@ store against the same databases through `TFM.Nucleus.Testing`.
 
 `Abstractions` holds every interface the other layers speak: `ICoreObject`, `IDataProvider`,
 `IDataContext`, `IObjectSchema`, `IQuery` and the neutral query tokens, plus `NucleusOptions`, the
-`DataSet` row buffer and the collection types. Nothing in it knows what a database is.
+`DataSet` row buffer and the collection types. Nothing in it knows what a database is. It also
+holds the contract a consumer codes against, so a store needs no reference to `Data`:
+`IObjectDataManager`, the query `Get<T>()` returns (`IObjectDataAdaptor<T>`, `IAsyncQueryProvider`
+and the async operators in `ObjectDataAdaptorQueryableExtensions`) and the row read
+(`RowQuery<T>`, `ResultRow`, `RowPage`, `MeasureKind`, `Measure`, `ResultColumn`). These moved
+from `Data` in December 2026 under the same names and namespaces, and `Data`'s `TypeForwards.cs`
+forwards each, so a package compiled against the old location still loads. What runs them stays
+in `Data`, reached through two internal interfaces it implements: `INucleusQueryOperators<T>`
+(the adaptor) and `IRowQueryRunner` (`RowQueryRunner`, which builds and runs a row read, handed
+out by the internal `IDataProvider.RowQueryRunner` that `RelationalDataProvider` supplies).
+`RowQuery<T>` only describes a read. `Abstractions` grants `Data` its internals for this, the
+only assembly besides the tests it does.
 
 `TFM.Nucleus` owns the entity model. `CoreObject` keeps committed and pending property
 dictionaries rather than fields, which is what makes change tracking and partial updates possible.
@@ -435,8 +446,16 @@ dotnet test  TFM.Nucleus.slnx --configuration Release --no-build
 ```
 
 Restore needs `GITHUB_USER` and `GITHUB_TOKEN` in the environment: `nuget.config` reads the
-GitHub Packages credential from them. Since the store packages moved out (November 2026) nothing
-here restores from that feed; everything is an in-repo project reference or comes from nuget.org.
+GitHub Packages credential from them. The only packages restored from that feed are the seven
+released Nucleus packages a pack is compared with (see the baseline rule below); every build
+dependency is an in-repo project reference or comes from nuget.org.
+
+For a change to the public surface, pack as well, which is what the pull request build does. It
+compares each package with the released baseline and fails on a break:
+
+```powershell
+dotnet pack TFM.Nucleus.slnx --configuration Release --no-build --output $env:TEMP\nucleus-packages
+```
 
 Warnings become errors only when `ContinuousIntegrationBuild=true`. To reproduce what CI enforces:
 
@@ -523,8 +542,11 @@ create in the temp folder and delete, so they need no configuration and run in C
 `Directory.Build.props` suppresses one warning, IDE0040, and `tests\Directory.Build.props`
 suppresses xUnit1051. Both are mechanical style edits rather than defects; see
 `docs\code-review-findings.md`. `src\Directory.Build.props` suppresses CS1591, so a public
-member without an XML comment does not fail the build. Nothing else is suppressed, so a nullable
-warning or an analyzer warning in new code fails CI.
+member without an XML comment does not fail the build, and CP0003 for a build that carries the
+`MAJOR.0.0.0` placeholder version only: package validation's "assembly version should be equal to
+or higher than the baseline's" can only fail on a local or pull request build and says nothing
+about the code, while a release build has its real version and keeps the check. Nothing else is
+suppressed, so a nullable warning or an analyzer warning in new code fails CI.
 
 ## Modelling rules for consumers
 
@@ -584,8 +606,14 @@ warning or an analyzer warning in new code fails CI.
   delegate per row. See `docs\code-review-findings.md`.
 - **Do not put SQL in `Abstractions`, `TFM.Nucleus` or `Data`.** The provider seam is the whole
   reason a second database engine is possible. `ProviderSeamTests` will fail if you do.
-- **Consumers code against `Abstractions` and `Data` only.** An application, and every store
-  (they live in the repos of the libraries they serve), touches a provider package only to register and configure it, so a deployment picks
+- **Consumers code against the contracts, never a provider.** A store (they live in the repos of
+  the libraries they serve) needs two packages: `TFM.Nucleus.Abstractions`, for
+  `IObjectDataManager` and everything it hands out, and `TFM.Nucleus`, for the `CoreObject` base
+  its entities inherit. It takes the manager from the host through DI and does not reference
+  `Data`. (The four stores still do, until they raise their floor to the release that carries the
+  December 2026 move.) When a store needs a type that is still in `Data`, move the type to
+  `Abstractions` and leave a `[TypeForwardedTo]` behind; do not add the reference. An application
+  adds `Data` and a provider package, and touches the provider only to register and configure it, so a deployment picks
   its database by picking a package. A provider package's public types are its `Add...` extensions,
   its configuration class and the exception its registration throws; everything else is
   `internal`. `ProviderSurfaceTests` holds each provider to that list, so widening it is a
@@ -644,6 +672,20 @@ warning or an analyzer warning in new code fails CI.
 - **Do not hardcode a version anywhere.** `VersionMajor` in `Directory.Build.props` is the only
   version value in the repo. CI supplies the rest. See `docs/versioning.md`. The seven packages
   share one version by design.
+  Exception, December 2026: `PackageValidationBaselineVersion` in `src\Directory.Build.props`
+  names one released version, which every pack is compared with. Reason: the store packages in
+  other repos are built against an older Nucleus than the site runs, and only a comparison with
+  a released package proves a build has not broken them. It names a version already shipped,
+  never the version being built, so the tag history is still the only source of what a build is
+  released as. The rule stands for everything else.
+- **Keep every release binary compatible with the baseline.** A pack fails on a public member
+  removed or changed since `PackageValidationBaselineVersion`, and on a type that left its
+  assembly without a `[TypeForwardedTo]`; the pull request build packs, so it fails there. The
+  baseline is the lowest Nucleus version any store package declares: raise it only when every
+  store's floor has passed it, or with `VersionMajor`. A deliberate break is recorded in a
+  `CompatibilitySuppressions.xml` beside the project, written only by
+  `-p:ApiCompatGenerateSuppressionFile=true`; the diff is the review. See
+  `docs/versioning.md`.
 - **Pin package references per target framework**, 8.0.x for `net8.0` and 10.0.x for `net10.0`, so
   consumers get assemblies built for their runtime rather than a lowest common denominator.
   Exception: `Microsoft.Data.SqlClient` is one unconditioned reference, because the package
