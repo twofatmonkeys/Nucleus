@@ -16,7 +16,7 @@ namespace TFM.Nucleus.Data
         public static IQueryable<TSource> Exclude<TSource>(this IQueryable<TSource> source,
             Expression<Func<TSource, TFM.Nucleus.Abstractions.Interfaces.INucleusChildCollection>> collection)
             where TSource : ICoreObject<TSource>, new() =>
-            source is ObjectDataAdaptor<TSource> adaptor
+            source is IObjectDataAdaptor<TSource> adaptor
                 ? adaptor.Exclude(collection)
                 : throw new InvalidOperationException(
                     $"Exclude applies to Nucleus queries only; this source is a {source.GetType().Name}.");
@@ -28,7 +28,7 @@ namespace TFM.Nucleus.Data
         /// </summary>
         public static IQueryable<TSource> IncludeDeleted<TSource>(this IQueryable<TSource> source)
             where TSource : ICoreObject<TSource>, new() =>
-            source is ObjectDataAdaptor<TSource> adaptor
+            source is IObjectDataAdaptor<TSource> adaptor
                 ? adaptor.IncludeDeleted()
                 : throw new InvalidOperationException(
                     $"IncludeDeleted applies to Nucleus queries only; this source is a {source.GetType().Name}.");
@@ -41,7 +41,7 @@ namespace TFM.Nucleus.Data
         public static IQueryable<TSource> Include<TSource>(this IQueryable<TSource> source,
             Expression<Func<TSource, TFM.Nucleus.Abstractions.Interfaces.INucleusChildCollection>> collection)
             where TSource : ICoreObject<TSource>, new() =>
-            source is ObjectDataAdaptor<TSource> adaptor
+            source is IObjectDataAdaptor<TSource> adaptor
                 ? adaptor.Include(collection)
                 : throw new InvalidOperationException(
                     $"Include applies to Nucleus queries only; this source is a {source.GetType().Name}.");
@@ -54,7 +54,7 @@ namespace TFM.Nucleus.Data
         public static IQueryable<TSource> Include<TSource>(this IQueryable<TSource> source,
             Expression<Func<TSource, ICoreObject?>> reference)
             where TSource : ICoreObject<TSource>, new() =>
-            source is ObjectDataAdaptor<TSource> adaptor
+            source is IObjectDataAdaptor<TSource> adaptor
                 ? adaptor.Include(reference)
                 : throw new InvalidOperationException(
                     $"Include applies to Nucleus queries only; this source is a {source.GetType().Name}.");
@@ -67,7 +67,7 @@ namespace TFM.Nucleus.Data
         public static IQueryable<TSource> Include<TSource>(this IQueryable<TSource> source,
             Expression<Func<TSource, TFM.Nucleus.Abstractions.Interfaces.INucleusLinkedCollection>> collection)
             where TSource : ICoreObject<TSource>, new() =>
-            source is ObjectDataAdaptor<TSource> adaptor
+            source is IObjectDataAdaptor<TSource> adaptor
                 ? adaptor.Include(collection)
                 : throw new InvalidOperationException(
                     $"Include applies to Nucleus queries only; this source is a {source.GetType().Name}.");
@@ -80,8 +80,8 @@ namespace TFM.Nucleus.Data
         public static Task<PagedResult<TSource>> ToPagedResultAsync<TSource>(this IQueryable<TSource> source,
             int skip, int take, CancellationToken cancellationToken = default)
             where TSource : ICoreObject<TSource>, new() =>
-            source is ObjectDataAdaptor<TSource> adaptor
-                ? adaptor.ToPagedResultAsync(skip, take, cancellationToken)
+            source is INucleusQueryOperators<TSource> nucleus
+                ? nucleus.PagedCoreAsync(skip, take, cancellationToken)
                 : throw new InvalidOperationException(
                     $"ToPagedResultAsync applies to Nucleus queries only; this source is a {source.GetType().Name}.");
 

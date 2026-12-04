@@ -71,6 +71,13 @@ namespace TFM.Nucleus.Tests
         public DataProviderStatus Initialize(IEnumerable<IObjectSchema>? objectSchemas = null) => DataProviderStatus.Ok;
         public Task<DataProviderStatus> InitializeAsync(IObjectSchemaProvider? objectSchema = null) => Task.FromResult(DataProviderStatus.Ok);
 
+        /// <summary>
+        /// The data layer's row read runner, as every provider built on its base class hands out.
+        /// The fake's select is not the data layer's, so a row read that reaches a query still
+        /// throws; one whose predicate matches nothing never gets that far.
+        /// </summary>
+        IRowQueryRunner IDataProvider.RowQueryRunner => RowQueryRunner.Instance;
+
         public ISelectQuery ParseSelectExpression<T>(Expression expression)
         {
             var query = new FakeQuery(typeof(T), FakeQueryKind.Select);

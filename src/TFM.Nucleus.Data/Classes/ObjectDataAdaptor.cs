@@ -304,6 +304,9 @@ namespace TFM.Nucleus.Data
 
         #region Operators run in the database
 
+        Task<PagedResult<T>> INucleusQueryOperators<T>.PagedCoreAsync(int skip, int take, CancellationToken cancellationToken) =>
+            ToPagedResultAsync(skip, take, cancellationToken);
+
         async Task<(bool Found, T? Row)> INucleusQueryOperators<T>.FirstCoreAsync(CancellationToken cancellationToken)
         {
             var rows = await _odm.LoadTopCoreAsync<T>(QueryExpression, 1, _excluded, _included, _includeDeleted, cancellationToken);

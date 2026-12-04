@@ -56,7 +56,18 @@ store against the same databases through `TFM.Nucleus.Testing`.
 
 `Abstractions` holds every interface the other layers speak: `ICoreObject`, `IDataProvider`,
 `IDataContext`, `IObjectSchema`, `IQuery` and the neutral query tokens, plus `NucleusOptions`, the
-`DataSet` row buffer and the collection types. Nothing in it knows what a database is.
+`DataSet` row buffer and the collection types. Nothing in it knows what a database is. It also
+holds the contract a consumer codes against, so a store needs no reference to `Data`:
+`IObjectDataManager`, the query `Get<T>()` returns (`IObjectDataAdaptor<T>`, `IAsyncQueryProvider`
+and the async operators in `ObjectDataAdaptorQueryableExtensions`) and the row read
+(`RowQuery<T>`, `ResultRow`, `RowPage`, `MeasureKind`, `Measure`, `ResultColumn`). These moved
+from `Data` in December 2026 under the same names and namespaces, and `Data`'s `TypeForwards.cs`
+forwards each, so a package compiled against the old location still loads. What runs them stays
+in `Data`, reached through two internal interfaces it implements: `INucleusQueryOperators<T>`
+(the adaptor) and `IRowQueryRunner` (`RowQueryRunner`, which builds and runs a row read, handed
+out by the internal `IDataProvider.RowQueryRunner` that `RelationalDataProvider` supplies).
+`RowQuery<T>` only describes a read. `Abstractions` grants `Data` its internals for this, the
+only assembly besides the tests it does.
 
 `TFM.Nucleus` owns the entity model. `CoreObject` keeps committed and pending property
 dictionaries rather than fields, which is what makes change tracking and partial updates possible.
@@ -595,8 +606,14 @@ suppressed, so a nullable warning or an analyzer warning in new code fails CI.
   delegate per row. See `docs\code-review-findings.md`.
 - **Do not put SQL in `Abstractions`, `TFM.Nucleus` or `Data`.** The provider seam is the whole
   reason a second database engine is possible. `ProviderSeamTests` will fail if you do.
-- **Consumers code against `Abstractions` and `Data` only.** An application, and every store
-  (they live in the repos of the libraries they serve), touches a provider package only to register and configure it, so a deployment picks
+- **Consumers code against the contracts, never a provider.** A store (they live in the repos of
+  the libraries they serve) needs two packages: `TFM.Nucleus.Abstractions`, for
+  `IObjectDataManager` and everything it hands out, and `TFM.Nucleus`, for the `CoreObject` base
+  its entities inherit. It takes the manager from the host through DI and does not reference
+  `Data`. (The four stores still do, until they raise their floor to the release that carries the
+  December 2026 move.) When a store needs a type that is still in `Data`, move the type to
+  `Abstractions` and leave a `[TypeForwardedTo]` behind; do not add the reference. An application
+  adds `Data` and a provider package, and touches the provider only to register and configure it, so a deployment picks
   its database by picking a package. A provider package's public types are its `Add...` extensions,
   its configuration class and the exception its registration throws; everything else is
   `internal`. `ProviderSurfaceTests` holds each provider to that list, so widening it is a

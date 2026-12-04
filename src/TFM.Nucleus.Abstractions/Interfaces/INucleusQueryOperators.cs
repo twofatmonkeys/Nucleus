@@ -6,10 +6,15 @@ namespace TFM.Nucleus.Data
     /// <summary>
     /// The async operators a Nucleus query runs in the database rather than over every matching
     /// row. <c>ObjectDataAdaptorQueryableExtensions</c> has no entity constraint on its element
-    /// type, so it reaches the adaptor through this interface, which has none either.
+    /// type, so it reaches the adaptor through this interface, which has none either. The data
+    /// layer's adaptor implements it; the extensions live beside the contract, so they see only
+    /// this.
     /// </summary>
     internal interface INucleusQueryOperators<T>
     {
+        /// <summary>One page of the query's rows plus the unpaged total count, in one round trip.</summary>
+        Task<PagedResult<T>> PagedCoreAsync(int skip, int take, CancellationToken cancellationToken);
+
         /// <summary>The first row, read as one row, or the default when there is none.</summary>
         Task<(bool Found, T? Row)> FirstCoreAsync(CancellationToken cancellationToken);
 

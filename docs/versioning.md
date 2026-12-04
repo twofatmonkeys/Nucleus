@@ -178,8 +178,12 @@ store package that was built against `2.26.335.1`, and .NET loads the higher ass
 without any redirect. So a Nucleus release does not require the packages built on it to be
 rebuilt.
 
-- A package built on Nucleus (a store) references the lowest Nucleus version whose API it uses,
-  its floor, and raises it only when it needs something newer or on a new major.
+- A package built on Nucleus (a store) references `TFM.Nucleus.Abstractions`, for
+  `IObjectDataManager` and what it hands out, and `TFM.Nucleus`, for the entity base classes, and
+  takes the manager from the host through DI. It does not reference `TFM.Nucleus.Data` or a
+  provider.
+- It references the lowest Nucleus version whose API it uses, its floor, and raises it only when
+  it needs something newer or on a new major.
 - The application picks the Nucleus version that runs, through its provider package reference.
 - What keeps that safe is the compatibility baseline above, which fails a Nucleus build that
   breaks the surface, and each store repo's own compatibility run, which tests the store as built

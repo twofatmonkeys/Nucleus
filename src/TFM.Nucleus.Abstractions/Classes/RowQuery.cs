@@ -1,7 +1,5 @@
 using System.Globalization;
 using System.Linq.Expressions;
-using System.Runtime.CompilerServices;
-using TFM.Nucleus.Data.Providers;
 using TFM.Nucleus.Data.Queries;
 
 namespace TFM.Nucleus.Data
@@ -19,6 +17,8 @@ namespace TFM.Nucleus.Data
     /// <remarks>
     /// The filter is the same single Where every load translates. Build a read, then run it once
     /// with one of the materialisers; the builder methods change this instance and return it.
+    /// This class only describes the read. The data layer builds the query and runs it, through
+    /// the runner its provider hands out, so a consumer of the read needs this assembly alone.
     /// </remarks>
     public sealed class RowQuery<T> where T : ICoreObject<T>, new()
     {
@@ -51,7 +51,19 @@ namespace TFM.Nucleus.Data
             _includeDeleted = includeDeleted;
         }
 
-        private bool IsAggregate => _groupBy.Count > 0 || _measures.Count > 0;
+        internal bool IsAggregate => _groupBy.Count > 0 || _measures.Count > 0;
+
+        // What the read asked for, as the runner reads it. The lists are handed out as they are
+        // held: the runner is the other half of this class, and a copy or an interface would
+        // cost an allocation on every read.
+        internal IDataProvider Provider => _provider;
+        internal Expression Predicate => _predicate;
+        internal bool IncludesDeleted => _includeDeleted;
+        internal List<string> Selected => _select;
+        internal List<(string Name, bool Descending, bool IsMeasure)> Ordered => _order;
+        internal int Limit => _take;
+        internal List<string> Grouped => _groupBy;
+        internal List<(MeasureKind Kind, string? Property, string Alias)> Measured => _measures;
 
         /// <summary>
         /// Also reads the rows of a soft-deletable type that are marked deleted, as
@@ -160,35 +172,8 @@ namespace TFM.Nucleus.Data
         }
 
         /// <summary>Every row, one at a time as the database returns it. Each row is its own object and can be kept.</summary>
-        public IAsyncEnumerable<ResultRow> StreamAsync(CancellationToken cancellationToken = default) => Stream(null, cancellationToken);
-
-        /// <summary>
-        /// The rows as the database returns them: of <paramref name="built"/>, a query already built,
-        /// or of this read when it is null. One iterator, so a read pays for no second one.
-        /// </summary>
-        private async IAsyncEnumerable<ResultRow> Stream(SelectQuery? built, [EnumeratorCancellation] CancellationToken cancellationToken)
-        {
-            if (built == null && ExpressionParser.Classify(_predicate) == PredicateShape.MatchesNone)
-                yield break;
-            var query = built ?? Build();
-            var names = ResultRow.IndexOf(query.ResultColumns!);
-            // Opening and the first row are attempted again as the provider's policy says; a read
-            // that has handed out a row is not.
-            await foreach (var row in OperationRetry.StreamAsync(_provider, (provider: _provider, query, names), static async (s, ct) =>
-            {
-                var context = await s.provider.CreateContextAsync(token: ct).ConfigureAwait(false);
-                return new OpenedStream<ResultRow>(context, Rows(context.StreamAsync(s.query, ct), s.names, ct).GetAsyncEnumerator(ct));
-            }, cancellationToken).ConfigureAwait(false))
-                yield return row;
-        }
-
-        /// <summary>Each streamed row as a row of its own, to keep.</summary>
-        private static async IAsyncEnumerable<ResultRow> Rows(IAsyncEnumerable<StreamingRow> rows, IReadOnlyDictionary<string, int> names,
-            [EnumeratorCancellation] CancellationToken token)
-        {
-            await foreach (var row in rows.WithCancellation(token).ConfigureAwait(false))
-                yield return new ResultRow(names, [.. row.Values]);
-        }
+        public IAsyncEnumerable<ResultRow> StreamAsync(CancellationToken cancellationToken = default) =>
+            _provider.RowQueryRunner.StreamAsync(this, cancellationToken);
 
         /// <summary>
         /// One page of rows and how many rows match in all, in one round trip. Every page comes
@@ -196,7 +181,7 @@ namespace TFM.Nucleus.Data
         /// ties, or that order alone when the read asks for none. A grouped read is not paged:
         /// order it and <see cref="Take"/> its first groups.
         /// </summary>
-        public async Task<RowPage> ToPageAsync(int skip, int take, CancellationToken cancellationToken = default)
+        public Task<RowPage> ToPageAsync(int skip, int take, CancellationToken cancellationToken = default)
         {
             ArgumentOutOfRangeException.ThrowIfNegative(skip);
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero(take);
@@ -204,117 +189,19 @@ namespace TFM.Nucleus.Data
                 throw new InvalidOperationException("A grouped read is not paged; order it and Take its first groups.");
             if (_take > 0)
                 throw new InvalidOperationException("A read limited by Take is not paged as well; ToPageAsync takes the page size.");
-            if (ExpressionParser.Classify(_predicate) == PredicateShape.MatchesNone)
-                return new RowPage([], 0, skip, take);
-            var query = Build();
-            query.Skip = skip;
-            query.Take = take;
-            query.WithTotalCount = true;
-            var names = ResultRow.IndexOf(query.ResultColumns!);
-            return await OperationRetry.RunAsync(_provider, (provider: _provider, query, names, skip, take), static async (s, ct) =>
-            {
-                await using var context = await s.provider.CreateContextAsync(token: ct).ConfigureAwait(false);
-                using var dataSet = await context.GetDataSetAsync(s.query, ct).ConfigureAwait(false);
-                var rows = new List<ResultRow>(dataSet.RowCount);
-                for (var i = 0; i < dataSet.RowCount; i++)
-                    rows.Add(new ResultRow(s.names, [.. dataSet[i]]));
-                return new RowPage(rows, dataSet.TotalRowCount ?? rows.Count, s.skip, s.take);
-            }, cancellationToken).ConfigureAwait(false);
+            return _provider.RowQueryRunner.ToPageAsync(this, skip, take, cancellationToken);
         }
 
         /// <summary>How many rows match, counted in the database. Ignores any columns, order or groups asked for.</summary>
-        public async Task<long> CountAsync(CancellationToken cancellationToken = default)
-        {
-            if (ExpressionParser.Classify(_predicate) == PredicateShape.MatchesNone)
-                return 0;
-            var counting = new RowQuery<T>(_provider, _predicate, _includeDeleted).Count("Rows");
-            await foreach (var row in counting.StreamAsync(cancellationToken).ConfigureAwait(false))
-                return row.Get<long>("Rows");
-            return 0;
-        }
+        public Task<long> CountAsync(CancellationToken cancellationToken = default) =>
+            _provider.RowQueryRunner.CountAsync(this, cancellationToken);
 
         /// <summary>
         /// True when a row matches, read as the ID of at most one row. Ignores any columns, order or
         /// groups asked for.
         /// </summary>
-        internal async Task<bool> AnyAsync(CancellationToken cancellationToken)
-        {
-            if (ExpressionParser.Classify(_predicate) == PredicateShape.MatchesNone)
-                return false;
-            var reading = new RowQuery<T>(_provider, _predicate, _includeDeleted);
-            // Named, not selected: x => x.ID on a type parameter reads ID through ICoreObject.
-            reading._select.Add(nameof(ICoreObject.ID));
-            var query = reading.Build();
-            query.Skip = 0;
-            query.Take = 1;
-            query.ReadsExistenceOnly = true;
-            await foreach (var _ in Stream(query, cancellationToken).ConfigureAwait(false))
-                return true;
-            return false;
-        }
-
-        /// <summary>The query this read runs, built against the provider's table for <typeparamref name="T"/>.</summary>
-        internal SelectQuery Build()
-        {
-            if (_provider.ParseSelectExpression<T>(_predicate) is not SelectQuery query)
-                throw new NotSupportedException($"The provider for {typeof(T).Name} does not support row reads.");
-            var table = query.TableSchema
-                ?? throw new InvalidOperationException($"{typeof(T).Name} has no table to read rows from.");
-
-            // A row read never fills child collections.
-            query.LinkedQueries.Clear();
-            if (_includeDeleted)
-                query.IncludeDeleted = true;
-
-            if (IsAggregate)
-            {
-                if (_select.Count > 0)
-                    throw new InvalidOperationException("A grouped read returns its group keys and measures; do not Select as well.");
-                if (_take > 0 && _order.Count == 0)
-                    throw new InvalidOperationException("A limited grouped read needs an order, which says which groups come first. Order it by a group key or a measure.");
-                var keys = _groupBy.Select(p => Column(table, p)).ToList();
-                var measures = _measures.Select(m => new Measure(m.Kind, m.Property == null ? null : Column(table, m.Property), m.Alias)).ToList();
-                var names = _groupBy.Concat(measures.Select(m => m.Alias)).ToList();
-                if (names.Distinct(StringComparer.OrdinalIgnoreCase).Count() != names.Count)
-                    throw new InvalidOperationException($"Every group key and measure needs its own name; {string.Join(", ", names)} repeats one.");
-                query.Columns = [.. keys.Select(k => k.ColumnName)];
-                query.GroupBy = [.. keys.Select(k => k.ColumnName)];
-                query.Measures = measures;
-                query.ResultColumns = [.. _groupBy.Select((p, i) => new ResultColumn(p, keys[i])), .. measures.Select(m => new ResultColumn(m.Alias, m.ValueColumn))];
-                foreach (var (name, descending, isMeasure) in _order)
-                {
-                    if (isMeasure)
-                    {
-                        // Ordered by the alias as the measure declared it, which is how it is selected.
-                        var measure = measures.Find(m => string.Equals(m.Alias, name, StringComparison.OrdinalIgnoreCase))
-                            ?? throw new InvalidOperationException($"The read has no measure named '{name}' to order by.");
-                        query.OrderBy.Add(measure.Alias, descending ? SortDirection.Descending : SortDirection.Ascending);
-                    }
-                    else if (_groupBy.Contains(name, StringComparer.Ordinal))
-                        query.AddOrderBy(name, descending);
-                    else
-                        throw new InvalidOperationException($"A grouped read is ordered by a group key or a measure; {typeof(T).Name}.{name} is not one of its keys.");
-                }
-            }
-            else
-            {
-                if (_select.Count == 0)
-                    throw new InvalidOperationException("A row read needs at least one column. Call Select, or GroupBy with a measure.");
-                if (_select.Distinct(StringComparer.Ordinal).Count() != _select.Count)
-                    throw new InvalidOperationException("A column is selected twice.");
-                var columns = _select.Select(p => Column(table, p)).ToList();
-                query.Columns = [.. columns.Select(c => c.ColumnName)];
-                query.ResultColumns = [.. _select.Select((p, i) => new ResultColumn(p, columns[i]))];
-                foreach (var (name, descending, isMeasure) in _order)
-                {
-                    if (isMeasure)
-                        throw new InvalidOperationException($"'{name}' names a measure, and the read has none; order it by a property.");
-                    query.AddOrderBy(name, descending);
-                }
-            }
-            query.Take = _take;
-            return query;
-        }
+        internal Task<bool> AnyAsync(CancellationToken cancellationToken) =>
+            _provider.RowQueryRunner.AnyAsync(this, cancellationToken);
 
         private RowQuery<T> Order(string name, bool descending, bool isMeasure)
         {
@@ -335,10 +222,6 @@ namespace TFM.Nucleus.Data
             _measures.Add((kind, property == null ? null : PropertyName(property), alias));
             return this;
         }
-
-        private static IDataColumnSchema Column(IDataTableSchema table, string property) =>
-            table.FindByPropertyName(property)
-            ?? throw new ArgumentException($"{typeof(T).Name}.{property} is not a stored column.", nameof(property));
 
         /// <summary>The property a selector names: <c>e => e.Name</c>, boxed or not.</summary>
         private static string PropertyName(Expression<Func<T, object?>> selector)
