@@ -138,6 +138,57 @@ release notes, the tag and the packages all agree, and a consumer pinning
 The cost is that a package with no changes still gets republished on a new version. `--skip-duplicate`
 makes that harmless, and the alternative was a version per package that nobody could reason about.
 
+## Compatibility baseline
+
+`src\Directory.Build.props` turns on the SDK's package validation and names one released version:
+
+```xml
+<EnablePackageValidation>true</EnablePackageValidation>
+<PackageValidationBaselineVersion>2.26.335.1</PackageValidationBaselineVersion>
+```
+
+Every `dotnet pack` restores that release of each package from the feed and compares the new
+package with it. A public member that was removed or changed fails the pack, and so does a type
+that left its assembly without a `[TypeForwardedTo]`. Additions pass. The pull request build packs
+for this reason, so a break fails the pull request; the release run packs anyway.
+
+This is the one version written in the repo, and a stated exception to the rule that nothing
+hardcodes a version. It is there because a package in another repo is built against an older
+Nucleus than the application runs (see [Consuming from another repo](#consuming-from-another-repo)),
+and only a comparison with a released package proves a build has not broken it. It names a version
+already shipped, never the version being built, so the tag history is still the only source of
+what a build is released as.
+
+- **Which version.** The lowest Nucleus version any store package declares. Raise it only when
+  every store's floor has passed it, or with `VersionMajor`. Raising it early removes the proof
+  for the stores still below it.
+- **A deliberate break.** A break ships with a new major. Record it by packing with
+  `-p:ApiCompatGenerateSuppressionFile=true`, which writes a `CompatibilitySuppressions.xml`
+  beside the project. Nothing else writes that file, so its diff is the review.
+- **The placeholder version.** A local or pull request build is stamped `<VersionMajor>.0.0.0`,
+  which is below every release, so validation's check that the assembly version has not gone
+  backwards (CP0003) would fail every such build. It is silenced when the version is the
+  placeholder and only then; a release build keeps it.
+
+## Consuming from another repo
+
+A package dependency is a minimum, not a pin. An application that references
+`TFM.Nucleus.Data.SQL 2.26.340.1` runs every Nucleus package at `2.26.340.1`, including under a
+store package that was built against `2.26.335.1`, and .NET loads the higher assembly version
+without any redirect. So a Nucleus release does not require the packages built on it to be
+rebuilt.
+
+- A package built on Nucleus (a store) references `TFM.Nucleus.Abstractions`, for
+  `IObjectDataManager` and what it hands out, and `TFM.Nucleus`, for the entity base classes, and
+  takes the manager from the host through DI. It does not reference `TFM.Nucleus.Data` or a
+  provider.
+- It references the lowest Nucleus version whose API it uses, its floor, and raises it only when
+  it needs something newer or on a new major.
+- The application picks the Nucleus version that runs, through its provider package reference.
+- What keeps that safe is the compatibility baseline above, which fails a Nucleus build that
+  breaks the surface, and each store repo's own compatibility run, which tests the store as built
+  against its floor on the newest Nucleus.
+
 ## Bumping the major
 
 Edit `<VersionMajor>` in `Directory.Build.props` and push. The next release is

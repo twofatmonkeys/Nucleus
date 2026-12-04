@@ -106,7 +106,8 @@ and `Take`: `CountAsync` of `Skip(20).Take(10)` counts at most ten rows.
 query that `Get<T>()` returns, not only as extension methods. That query is both an `IQueryable<T>`
 and an `IAsyncEnumerable<T>`, and from .NET 10 `System.Linq.AsyncEnumerable` declares the same
 names, so without the members each call straight on `Get<T>()` would be ambiguous and not compile.
-After the first operator the rest come from `Queryable` and the extensions in `TFM.Nucleus.Data`.
+After the first operator the rest come from `Queryable` and the extensions in the
+`TFM.Nucleus.Data` namespace, which ship in the `TFM.Nucleus.Abstractions` package.
 
 ### What a predicate can say
 

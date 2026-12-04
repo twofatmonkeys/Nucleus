@@ -623,6 +623,7 @@ namespace TFM.Nucleus.Data.Providers
         #endregion
 
         #region IDataProvider
+        IRowQueryRunner IDataProvider.RowQueryRunner => Data.RowQueryRunner.Instance;
         ISelectQuery IDataProvider.ParseSelectExpression<T>(Expression expression) => ParseSelectExpression<T>(expression);
         IUpdateQuery? IDataProvider.CreateUpdateQuery<T>(IEnumerable<T>? objs) => CreateUpdateQuery(objs);
         IInsertQuery? IDataProvider.CreateInsertQuery<T>(IEnumerable<T>? objs) => CreateInsertQuery(objs);

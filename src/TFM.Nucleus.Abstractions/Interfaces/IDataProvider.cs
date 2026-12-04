@@ -33,6 +33,14 @@ namespace TFM.Nucleus.Data
         public DataProviderStatus Initialize(IEnumerable<IObjectSchema>? objectSchemas = null);
         public Task<DataProviderStatus> InitializeAsync(IObjectSchemaProvider? objectSchema = null);
 
+        /// <summary>
+        /// What runs a <see cref="RowQuery{T}"/> against this provider. Internal: the data layer's
+        /// provider base supplies it, and a provider that does not derive from that base has no
+        /// row reads.
+        /// </summary>
+        internal IRowQueryRunner RowQueryRunner =>
+            throw new NotSupportedException($"{GetType().Name} does not support row reads.");
+
         public ISelectQuery ParseSelectExpression<T>(Expression expression);
         public IUpdateQuery? CreateUpdateQuery<T>(IEnumerable<T>? objs) where T : ICoreObject<T>, new();
         public IInsertQuery? CreateInsertQuery<T>(IEnumerable<T>? objs) where T : ICoreObject<T>, new();

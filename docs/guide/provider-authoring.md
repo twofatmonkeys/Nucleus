@@ -5,8 +5,10 @@ someone adding an engine or changing one.
 
 ## The provider seam
 
-An application codes against `TFM.Nucleus.Data` and touches a provider package only to register
-and configure it, so the same entities run on whichever database a deployment chooses.
+An application codes against the contracts in `TFM.Nucleus.Abstractions` (`IObjectDataManager` and
+what it hands out), registers the data layer in `TFM.Nucleus.Data`, and touches a provider package
+only to register and configure it, so the same entities run on whichever database a deployment
+chooses.
 
 `TFM.Nucleus.Data` holds everything that does not depend on the engine:
 
