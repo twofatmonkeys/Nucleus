@@ -1,0 +1,68 @@
+# Users
+
+Nucleus does not sign anyone in. It defines what a user is and how to ask who is signed in, so
+that a library built on Nucleus (settings kept per user, an audit trail) can say *who* without
+knowing how the application authenticates.
+
+Both types are in `TFM.Nucleus.Abstractions`, namespace `TFM.Nucleus`.
+
+| Type | What it is |
+|---|---|
+| `IUser` | A user: `ID` (a `Guid` that never changes and is never reused), `Upn`, `FirstName`, `LastName` and `DisplayName` (never empty). |
+| `IUserProvider` | Who is signed in, and any user by ID. The application registers one implementation. |
+| `UserRequiredException` | A signed-in user was required and there is none. A `NucleusException`. |
+
+## The provider
+
+The application implements `IUserProvider` over its own sign-in and registers it. Nucleus ships
+no implementation.
+
+<!-- sample: user-provider -->
+```csharp
+// What the application registers: its own sign-in, behind the contract a library asks.
+public sealed record SanctuaryUser(Guid ID, string Upn, string? FirstName, string? LastName, string DisplayName) : IUser;
+
+public sealed class SanctuaryUsers : IUserProvider
+{
+    private readonly Dictionary<Guid, SanctuaryUser> _staff = [];
+
+    public SanctuaryUser? SignedIn { get; set; }
+
+    public void Hire(SanctuaryUser user) => _staff[user.ID] = user;
+
+    public IUser? Get() => SignedIn;
+
+    // A web application starts its challenge here before it throws; this one has no sign-in to start.
+    public Task<IUser> GetRequiredAsync(CancellationToken cancellationToken = default) =>
+        SignedIn is { } user ? Task.FromResult<IUser>(user) : throw new UserRequiredException();
+
+    public Task<IUser?> GetAsync(Guid id, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IUser?>(_staff.GetValueOrDefault(id));
+}
+```
+
+| Member | Answers |
+|---|---|
+| `Get()` | The signed-in user, or null. It never starts a sign-in, so it is safe anywhere, including code that also runs for anonymous visitors. |
+| `GetRequiredAsync(ct)` | The signed-in user. With nobody signed in it starts the application's sign-in. |
+| `GetAsync(id, ct)` | The user with that ID, signed in or not. Null when there is none, or when the application has no directory to look in. |
+
+`GetRequiredAsync` cannot always return a user after it has started a sign-in. A desktop
+application that prompts can; a web request cannot, because its challenge is a redirect that ends
+the request, and the user only exists on the next one. There the provider starts the challenge
+and throws `UserRequiredException`. Let it propagate: the response is already the redirect.
+
+## Using it
+
+<!-- sample: user-provider-use -->
+```csharp
+var visitor = users.Get();                               // null when nobody is signed in; never starts a sign-in
+var greeting = $"Hello, {visitor?.DisplayName ?? "stranger"}";
+
+var keeper = await users.GetRequiredAsync(ct);           // signed in, or UserRequiredException
+var author = await users.GetAsync(weighedBy, ct);        // anyone by ID, or null
+var line = $"{keeper.DisplayName} read a weigh-in by {author?.DisplayName ?? "someone who has left"}";
+```
+
+Store a user as their `ID`, never as a name or a UPN: both change. Read the name back through
+`GetAsync` when it is shown, and expect null for a user who has since been removed.
