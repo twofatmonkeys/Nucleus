@@ -69,6 +69,13 @@ out by the internal `IDataProvider.RowQueryRunner` that `RelationalDataProvider`
 `RowQuery<T>` only describes a read. `Abstractions` grants `Data` its internals for this, the
 only assembly besides the tests it does.
 
+`Abstractions` also holds the user contract (`Interfaces\IUser.cs`): `IUser` (a Guid `ID`, `Upn`,
+names, `DisplayName`) and `IUserProvider` (`Get` for the signed-in user or null, `GetRequiredAsync`,
+which starts the application's sign-in and throws `UserRequiredException` where that cannot finish
+before it returns, and `GetAsync(Guid)` for any user). Nucleus ships no implementation and nothing
+in it reads one yet: the application registers its own, and libraries built on Nucleus (per-user
+settings today, auditing to come) ask it who. See `docs\guide\users.md`.
+
 `TFM.Nucleus` owns the entity model. `CoreObject` keeps committed and pending property
 dictionaries rather than fields, which is what makes change tracking and partial updates possible.
 `ObjectSchema` and `PropertySchema` reflect an entity type once and cache it, emitting IL
