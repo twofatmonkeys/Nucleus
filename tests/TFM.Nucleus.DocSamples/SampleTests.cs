@@ -98,6 +98,24 @@ namespace PortlyPrimate
         }
 
         [Fact]
+        public async Task TheUserProvider_SaysWhoIsSignedInAndFindsAnyoneByID()
+        {
+            var brenda = new SanctuaryUser(Guid.NewGuid(), "brenda@example.org", "Brenda", "Keeper", "Brenda Keeper");
+            var colin = new SanctuaryUser(Guid.NewGuid(), "colin@example.org", "Colin", null, "Colin");
+            var users = new SanctuaryUsers();
+            users.Hire(brenda);
+            users.Hire(colin);
+
+            Assert.Null(users.Get());
+            await Assert.ThrowsAsync<UserRequiredException>(() => UserSamples.WhoAsync(users, colin.ID, Ct));
+            Assert.IsAssignableFrom<NucleusException>(new UserRequiredException());
+
+            users.SignedIn = brenda;
+            Assert.Equal("Hello, Brenda Keeper. Brenda Keeper read a weigh-in by Colin", await UserSamples.WhoAsync(users, colin.ID, Ct));
+            Assert.EndsWith("someone who has left", await UserSamples.WhoAsync(users, Guid.NewGuid(), Ct));
+        }
+
+        [Fact]
         public async Task ABrokenRule_StopsTheSave()
         {
             var order = new BananaOrder { PlacedUtc = DateTimeOffset.UtcNow };

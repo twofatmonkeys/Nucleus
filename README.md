@@ -135,6 +135,7 @@ and is compiled and run by the tests in `tests/TFM.Nucleus.DocSamples`.
 | [Saving and deleting](https://github.com/twofatmonkeys/Nucleus/blob/master/docs/guide/saving.md) | Batches, unique violations, change notifications |
 | [Tables and schema](https://github.com/twofatmonkeys/Nucleus/blob/master/docs/guide/schema.md) | Table names, renames, what gets a table |
 | [Providers](https://github.com/twofatmonkeys/Nucleus/blob/master/docs/guide/providers.md) | SQL Server, PostgreSQL and SQLite, their options, the store packages |
+| [Users](https://github.com/twofatmonkeys/Nucleus/blob/master/docs/guide/users.md) | `IUser` and `IUserProvider`: who is signed in, for libraries built on Nucleus |
 | [Testing](https://github.com/twofatmonkeys/Nucleus/blob/master/docs/guide/testing.md) | Testing against a live database with `TFM.Nucleus.Testing` |
 | [Known limits](https://github.com/twofatmonkeys/Nucleus/blob/master/docs/guide/known-limits.md) | What a consumer must work with today |
 | [Behaviour changes](https://github.com/twofatmonkeys/Nucleus/blob/master/docs/guide/behaviour-changes.md) | What changed, newest first, with the migration tables |

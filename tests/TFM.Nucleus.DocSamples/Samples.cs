@@ -159,6 +159,45 @@ namespace PortlyPrimate
     }
     #endregion
 
+    #region user-provider
+    // What the application registers: its own sign-in, behind the contract a library asks.
+    public sealed record SanctuaryUser(Guid ID, string Upn, string? FirstName, string? LastName, string DisplayName) : IUser;
+
+    public sealed class SanctuaryUsers : IUserProvider
+    {
+        private readonly Dictionary<Guid, SanctuaryUser> _staff = [];
+
+        public SanctuaryUser? SignedIn { get; set; }
+
+        public void Hire(SanctuaryUser user) => _staff[user.ID] = user;
+
+        public IUser? Get() => SignedIn;
+
+        // A web application starts its challenge here before it throws; this one has no sign-in to start.
+        public Task<IUser> GetRequiredAsync(CancellationToken cancellationToken = default) =>
+            SignedIn is { } user ? Task.FromResult<IUser>(user) : throw new UserRequiredException();
+
+        public Task<IUser?> GetAsync(Guid id, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IUser?>(_staff.GetValueOrDefault(id));
+    }
+    #endregion
+
+    public static class UserSamples
+    {
+        public static async Task<string> WhoAsync(IUserProvider users, Guid weighedBy, CancellationToken ct)
+        {
+            #region user-provider-use
+            var visitor = users.Get();                               // null when nobody is signed in; never starts a sign-in
+            var greeting = $"Hello, {visitor?.DisplayName ?? "stranger"}";
+
+            var keeper = await users.GetRequiredAsync(ct);           // signed in, or UserRequiredException
+            var author = await users.GetAsync(weighedBy, ct);        // anyone by ID, or null
+            var line = $"{keeper.DisplayName} read a weigh-in by {author?.DisplayName ?? "someone who has left"}";
+            #endregion
+            return $"{greeting}. {line}";
+        }
+    }
+
     #region testing-fixture
     // One stack for every test in a collection. xunit v3 shown; any framework's fixture has the same shape.
     public sealed class DatabaseFixture : IAsyncLifetime
