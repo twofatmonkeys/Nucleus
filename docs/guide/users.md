@@ -8,19 +8,43 @@ Both types are in `TFM.Nucleus.Abstractions`, namespace `TFM.Nucleus`.
 
 | Type | What it is |
 |---|---|
-| `IUser` | A user: `ID` (a `Guid` that never changes and is never reused), `Upn`, `FirstName`, `LastName` and `DisplayName` (never empty). |
-| `IUserProvider` | Who is signed in, and any user by ID. The application registers one implementation. |
+| `IUser` | A user: `ID` (a `Guid` that never changes and is never reused), `Upn`, `FirstName`, `LastName` and `DisplayName` (never empty), and the client the signed-in user is using, `IpAddress` and `UserAgent`, null by default. |
+| `IUserProvider` | Who is signed in, and any user by ID. The application registers one implementation, and must: see below. |
 | `UserRequiredException` | A signed-in user was required and there is none. A `NucleusException`. |
+| `UserProviderNotRegisteredException` | The application registered no `IUserProvider`, so the data manager refuses to start. A `NucleusException`. |
 
 ## The provider
 
 The application implements `IUserProvider` over its own sign-in and registers it. Nucleus ships
 no implementation.
 
+**It is required.** Resolving the `IObjectDataManager` that `AddNucleusData()` registers throws
+`UserProviderNotRegisteredException` when no `IUserProvider` is registered, because nothing
+Nucleus records could then say who made a change. Resolving it is usually the first thing a host
+does at startup, so the application refuses to start. The check looks for the registration without
+resolving it, so a provider registered after `AddNucleusData()`, or one registered as scoped, counts.
+It applies whether or not the [object log](object-log.md) is on. An application with nobody to name,
+such as a background service or a tool, starts without one by saying so:
+
+<!-- sample: bypass-user-registration -->
+```csharp
+// A background service with nobody to name: start without an IUserProvider.
+// Its object log entries are written without a user.
+services.AddNucleus(options =>
+{
+    options.ReadOnlySchema = false;
+    options.BypassUserRegistration = true;
+});
+```
+
+A manager built by hand, and the stacks of `TFM.Nucleus.Testing`, are not checked.
+
 <!-- sample: user-provider -->
 ```csharp
 // What the application registers: its own sign-in, behind the contract a library asks.
-public sealed record SanctuaryUser(Guid ID, string Upn, string? FirstName, string? LastName, string DisplayName) : IUser;
+// A web application fills IpAddress and UserAgent from the current request; they default to null.
+public sealed record SanctuaryUser(Guid ID, string Upn, string? FirstName, string? LastName, string DisplayName,
+    string? IpAddress = null, string? UserAgent = null) : IUser;
 
 public sealed class SanctuaryUsers : IUserProvider
 {
@@ -52,6 +76,15 @@ application that prompts can; a web request cannot, because its challenge is a r
 the request, and the user only exists on the next one. There the provider starts the challenge
 and throws `UserRequiredException`. Let it propagate: the response is already the redirect.
 
+`IpAddress` and `UserAgent` describe the client the signed-in user is using now: in a web
+application, the current request's remote address and `User-Agent` header. They belong to the user
+`Get()` and `GetRequiredAsync` return. A user `GetAsync` looks up by ID is not connected to
+anything, and has neither. Both default to null, so an implementation without them still compiles.
+
+Register the provider as a singleton, reading the request through `IHttpContextAccessor` in a web
+application: a singleton such as the [object log](object-log.md#who-made-the-change) cannot reach a
+scoped registration.
+
 ## Using it
 
 <!-- sample: user-provider-use -->
@@ -65,4 +98,6 @@ var line = $"{keeper.DisplayName} read a weigh-in by {author?.DisplayName ?? "so
 ```
 
 Store a user as their `ID`, never as a name or a UPN: both change. Read the name back through
-`GetAsync` when it is shown, and expect null for a user who has since been removed.
+`GetAsync` when it is shown, and expect null for a user who has since been removed. The object
+log also keeps the `DisplayName` an entry was written under, beside the `ID`, because a history
+must still say who made a change after they have left.

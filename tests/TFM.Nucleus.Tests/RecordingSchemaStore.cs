@@ -49,7 +49,8 @@ namespace TFM.Nucleus.Tests
         public SchemaManager Manager() => new(this, this, this) { Routes = Routes };
 
         public Type? RootType => null;
-        public bool ReadOnlySchema => false;
+        /// <summary>The schema may not be changed; writable unless a test says so.</summary>
+        public bool ReadOnlySchema { get; init; }
         public TableNamingPolicy TableNaming { get; init; } = TableNamingPolicy.FullName;
         public bool RenameFullNameTables { get; init; }
         public ISchemaDialect Dialect { get; init; } = new SqlServerSchemaDialect(null);

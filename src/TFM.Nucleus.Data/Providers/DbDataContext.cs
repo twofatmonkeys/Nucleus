@@ -503,7 +503,9 @@ namespace TFM.Nucleus.Data.Providers
                     return null;
                 if (obj.IsReadOnly)
                     throw new NotSupportedException($"Cannot delete a read-only {tableSchema.ObjectSchema.Name} ({obj.ID}).");
-                return _provider.CreateDeleteByIdQuery(tableSchema, [obj.ID])!;
+                var delete = _provider.CreateDeleteByIdQuery(tableSchema, [obj.ID])!;
+                delete.DeletedObjects = [obj];
+                return delete;
             }
             catch (Exception) when (Doom())
             {
@@ -1288,6 +1290,12 @@ namespace TFM.Nucleus.Data.Providers
                     foreach (var chunk in query.FlattenLinkedQueries())
                         if (chunk is DeleteWhereQuery delete)
                             await EnsureNoLinkedMembersAsync(delete, async, token);
+                // The rows a delete by predicate removes are only known before it runs.
+                var observer = Root._observer;
+                var reportsRows = observer is { RecordsDeletedRows: true } && !query.IsSaveRemoval;
+                var matched = reportsRows && query.DeletedObjects == null
+                    ? await ReadDeletedIdsAsync(query, async, token)
+                    : null;
                 var affected = 0;
                 foreach (var chunk in query.FlattenLinkedQueries())
                 {
@@ -1303,9 +1311,17 @@ namespace TFM.Nucleus.Data.Providers
                         throw Failure($"Unable to execute delete on DB. {ex.Message}", ex, DatabaseOperation.Delete, token);
                     }
                 }
-                if (Root._observer is { } observer && query.TableSchema is { } deleted)
+                if (observer != null && query.TableSchema is { } deleted)
                 {
-                    observer.Deleted(deleted.ObjectSchema.Type);
+                    var type = deleted.ObjectSchema.Type;
+                    observer.Deleted(type);
+                    if (reportsRows)
+                    {
+                        if (query.DeletedObjects is { } objects)
+                            observer.DeletedRows(type, objects);
+                        else
+                            observer.DeletedRows(type, matched ?? [], affected);
+                    }
                     if (!HasTransaction)
                         observer.Committed();
                 }
@@ -1315,6 +1331,47 @@ namespace TFM.Nucleus.Data.Providers
             {
                 throw;
             }
+        }
+
+        /// <summary>
+        /// The IDs of the live rows a delete's own condition matches, read in its transaction
+        /// before it runs, for an observer that records deleted rows. Empty when more than
+        /// <see cref="IContextObserver.DeletedRowsReadLimit"/> match: the observer is then told
+        /// only how many went.
+        /// </summary>
+        private async ValueTask<List<Guid>> ReadDeletedIdsAsync(DeleteWhereQuery query, bool async, CancellationToken token)
+        {
+            List<Guid> ids = [];
+            foreach (var chunk in query.FlattenLinkedQueries())
+            {
+                if (chunk is not DeleteWhereQuery { TableSchema: { IdentityColumn: { } identity } table } delete)
+                    continue;
+                var select = new SelectQuery(_provider.Renderer, table, _provider.Schema.GetTableSchema);
+                select.LinkedQueries.Clear();
+                select.Columns = [identity.ColumnName];
+                select.Where = delete.Where;
+                select.Take = IContextObserver.DeletedRowsReadLimit + 1 - ids.Count;
+                try
+                {
+                    var command = NewReadCommand();
+                    var terms = select.AllQueryParameters;
+                    ParameterBinding.NameForCommand(terms);
+                    command.CommandText = select.BuildQuery(includeChildQueries: false);
+                    PrepareCommand(command);
+                    BindParameters(command, terms);
+                    await using var reader = async ? await command.ExecuteReaderAsync(token) : command.ExecuteReader();
+                    while (async ? await reader.ReadAsync(token) : reader.Read())
+                        if (ReadOutputValue(reader.GetValue(0), identity) is Guid id)
+                            ids.Add(id);
+                }
+                catch (Exception ex)
+                {
+                    throw Failure($"Unable to read the rows a delete of {table.TableName} matches. {ex.Message}", ex, DatabaseOperation.Read, token);
+                }
+                if (ids.Count > IContextObserver.DeletedRowsReadLimit)
+                    return [];
+            }
+            return ids;
         }
 
         /// <summary>

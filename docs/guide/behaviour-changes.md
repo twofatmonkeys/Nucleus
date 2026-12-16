@@ -3,6 +3,47 @@
 What changed in behaviour, newest first, one section per piece of work. When upgrading, read down
 from the top until you reach a section you have already taken.
 
+## A user provider is required at startup
+
+- **Resolving the `IObjectDataManager` that `AddNucleusData()` registers throws
+  `UserProviderNotRegisteredException` (a `NucleusException`) when no `IUserProvider` is
+  registered.** A host resolves it at startup, so an application without one refuses to start.
+  This holds whether or not the object log is on. The registration is looked for without being
+  resolved, so one made after `AddNucleusData()`, or a scoped one, counts.
+- **`NucleusOptions.BypassUserRegistration`** (false by default) starts without one; object log
+  entries are then written without a user.
+- **Not affected:** a manager built by hand, and the stacks of `TFM.Nucleus.Testing`.
+- **What to change:** register the application's `IUserProvider` (see [Users](users.md)), or set
+  `BypassUserRegistration` for an application with nobody to name.
+
+## The object log
+
+- **Every save and delete is now written to an [object log](object-log.md), on by default**: an
+  entry per object created, changed, removed from its collection or deleted, with who made the
+  change (`IUserProvider.Get()`), linked to the object, its owners and what its
+  `[LinkWhenLogging]` properties hold. `IObjectLog.LoadHistoryAsync` reads an object's history;
+  `IObjectLog.Write` adds a note. `AddNucleus()` registers it, and `AddNucleusData()` gives it to
+  the manager. A manager built by hand, and the stacks of `TFM.Nucleus.Testing`, keep none.
+- **Two new tables, `tbl_ObjectLog` and `tbl_ObjectLogLink`**, are created at the first start with
+  a writable schema. With `ReadOnlySchema`, the provider starts without them, logs a warning and
+  the log is off until the schema has been updated once: they are `[OptionalTable]`s, a new
+  attribute for tables an application can run without.
+- **`[LinkWhenLogging]` is applied.** It was read and ignored; it now links an entry to the entity
+  the property holds. A property marked with it is never loaded to make the link.
+- **A delete by predicate reads the IDs it matches first**, inside its transaction, while the log
+  is on, so each deleted row gets an entry. Above 10,000 rows it writes one entry that counts them
+  and reads no IDs past the limit.
+- **`IUser` gains `IpAddress` and `UserAgent`**, both null by default, so an implementation
+  compiles and loads as it did. The log stores the IP address; the user agent is for other uses.
+- **`ICoreObject.PendingChanges`** lists what the next save writes, each property with its stored
+  and new value (`PropertyChange`). It is what the audit summary and the log are built from; the
+  summary's words are unchanged.
+- **The `ILogger` audit is unchanged**, and is a separate switch (`EnableAuditLogging`). Its row in
+  the options table said it summarised deletes; it never did, and now says so.
+- **What to change:** nothing to keep working. A site with `ReadOnlySchema` lets the schema update
+  once to keep the log. Register `IUserProvider` as a singleton so entries say who. Turn the log off
+  with `options.EnableObjectLog = false`.
+
 ## The data manager contract is in the Abstractions package
 
 - **These types moved from the `TFM.Nucleus.Data` assembly to `TFM.Nucleus.Abstractions`:**

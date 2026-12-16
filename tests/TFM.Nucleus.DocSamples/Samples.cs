@@ -1,6 +1,7 @@
 // The usage examples of the guide, as methods that compile and that SampleTests runs.
 // Each #region is copied into the guide by name; DocSampleTests fails when a copy differs.
 
+using System.Text.Json;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using TFM.Nucleus.Data.Schema;
@@ -22,6 +23,7 @@ namespace PortlyPrimate
             {
                 options.Database = databaseFile;           // created, with its folder, when missing
             });
+            services.AddSingleton<IUserProvider, SanctuaryUsers>();   // who makes each change; required (see Users)
 
             var provider = services.BuildServiceProvider();
             var data = provider.GetRequiredService<IObjectDataManager>();
@@ -106,10 +108,35 @@ namespace PortlyPrimate
             // The password comes from a secret store, not from the file.
             services.AddNucleus(options => configuration.GetSection("Nucleus").Bind(options));
             services.AddNucleusData();
+            services.AddSingleton<IUserProvider, SanctuaryUsers>();
             services.AddNucleusSqlServerDataProvider(options =>
             {
                 configuration.GetSection("Database").Bind(options);
                 options.Password = configuration["Database:Password"];
+            });
+            #endregion
+        }
+
+        public static void WithoutTheObjectLog(IServiceCollection services)
+        {
+            #region object-log-opt-out
+            services.AddNucleus(options =>
+            {
+                options.ReadOnlySchema = false;
+                options.EnableObjectLog = false;           // keep no object log; its tables are still created
+            });
+            #endregion
+        }
+
+        public static void WithoutUsers(IServiceCollection services)
+        {
+            #region bypass-user-registration
+            // A background service with nobody to name: start without an IUserProvider.
+            // Its object log entries are written without a user.
+            services.AddNucleus(options =>
+            {
+                options.ReadOnlySchema = false;
+                options.BypassUserRegistration = true;
             });
             #endregion
         }
@@ -161,7 +188,9 @@ namespace PortlyPrimate
 
     #region user-provider
     // What the application registers: its own sign-in, behind the contract a library asks.
-    public sealed record SanctuaryUser(Guid ID, string Upn, string? FirstName, string? LastName, string DisplayName) : IUser;
+    // A web application fills IpAddress and UserAgent from the current request; they default to null.
+    public sealed record SanctuaryUser(Guid ID, string Upn, string? FirstName, string? LastName, string DisplayName,
+        string? IpAddress = null, string? UserAgent = null) : IUser;
 
     public sealed class SanctuaryUsers : IUserProvider
     {
@@ -195,6 +224,45 @@ namespace PortlyPrimate
             var line = $"{keeper.DisplayName} read a weigh-in by {author?.DisplayName ?? "someone who has left"}";
             #endregion
             return $"{greeting}. {line}";
+        }
+    }
+
+    // What a page with a history tab does with the object log, which AddNucleus registers.
+    public sealed class ObjectLogSamples(IObjectDataManager data, IObjectLog objectLog)
+    {
+        public async Task WriteAsync(Resident resident, Troop troop, CancellationToken ct)
+        {
+            #region object-log-write
+            // A save is logged without being asked: an entry for each object it created, changed or
+            // removed, written in the background once the save has committed.
+            resident.Name = "Brenda the Bold";
+            await data.SaveAsync(resident, ct);
+
+            // A note of the application's own, in the history of each object it names.
+            objectLog.Write("Moved to the night shift after the banana incident.", resident, troop);
+            #endregion
+        }
+
+        public async Task<IReadOnlyList<NucleusObjectLogging>> HistoryAsync(Resident resident, CancellationToken ct)
+        {
+            #region object-log-history
+            // A history tab: the newest 50 entries about the resident, the rows it owns and the notes about it.
+            var history = await objectLog.LoadHistoryAsync(resident, pageIndex: 0, pageSize: 50, ct);
+            foreach (var entry in history)
+            {
+                Console.WriteLine($"{entry.EntryTime:g} {entry.UserName ?? "the system"}: {entry.Entry}");
+
+                // The changes as the rows of a table. An [AbbreviatedLogging] property has no values.
+                using var changes = JsonDocument.Parse(entry.ChangesJson ?? "[]");
+                foreach (var change in changes.RootElement.EnumerateArray())
+                {
+                    var from = change.TryGetProperty("from", out var f) ? f.ToString() : "(not recorded)";
+                    var to = change.TryGetProperty("to", out var t) ? t.ToString() : "(not recorded)";
+                    Console.WriteLine($"  {change.GetProperty("property")}: {from} to {to}");
+                }
+            }
+            #endregion
+            return history;
         }
     }
 

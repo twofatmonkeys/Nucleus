@@ -9,7 +9,7 @@ This repository holds the whole family. Seven packages ship from it, all on one 
 | Package | Role |
 |---|---|
 | `TFM.Nucleus.Abstractions` | Contracts: `IObjectDataManager`, the surface an application or a library codes against, with the query (`IObjectDataAdaptor<T>`) and row read (`RowQuery<T>`) it returns; `ICoreObject`, `IDataProvider` and `IDataContext`, the neutral query model (`IQuery`, `IQueryParameter`, `Operator`), schema interfaces, the `DataSet` row buffer, `NucleusCollection` and `NucleusChildCollection`, `PagedResult<T>`, `IChangeSubscription`, `INucleusRuntime`, `NucleusOptions`. Zero SQL. |
-| `TFM.Nucleus` | The core: `CoreObject` entity base classes, attribute-driven schema reflection (`ObjectSchema` and `PropertySchema` with IL-emitted materialisers), change tracking, the static convenience API, `NucleusLoggerProvider`, and DI registration. |
+| `TFM.Nucleus` | The core: `CoreObject` entity base classes, attribute-driven schema reflection (`ObjectSchema` and `PropertySchema` with IL-emitted materialisers), change tracking, the static convenience API, `NucleusLoggerProvider`, the object log (`IObjectLog`, a history of every change with who made it), and DI registration. |
 | `TFM.Nucleus.Data` | Provider-neutral data layer: `ObjectDataManager` (save, load and delete orchestration, cascade, child-graph hydration), `ObjectDataAdaptor<T>` (a LINQ provider with async operators), `ExpressionParser`, `DataProviderRegistry` for multi-provider routing, `NucleusCache`. It also holds the query model and the schema model every provider shares, and the provider SDK a provider package builds on (see [Provider seam](https://github.com/twofatmonkeys/Nucleus/blob/master/docs/guide/provider-authoring.md#the-provider-seam)). Contains no SQL, proven by a tripwire test. |
 | `TFM.Nucleus.Data.SQL` | SQL Server provider: T-SQL rendering, the SQL Server schema dialect and catalog, the SqlBulkCopy engine and SqlDependency change notifications. Its public surface is its registration (`AddNucleusSqlServerDataProvider`), `SQLConfiguration` and the exception its registration throws. |
 | `TFM.Nucleus.Data.PostgreSQL` | PostgreSQL provider (PostgreSQL 16 or later, over Npgsql): query rendering, the PostgreSQL schema dialect and catalog, the COPY bulk engine and LISTEN/NOTIFY change notifications. Its public surface is its registration (`AddNucleusPostgresDataProvider`), `PostgresConfiguration` and the exception its registration throws. See [PostgreSQL](https://github.com/twofatmonkeys/Nucleus/blob/master/docs/guide/providers.md#postgresql). |
@@ -50,6 +50,7 @@ services.AddNucleusSqliteDataProvider(options =>
 {
     options.Database = databaseFile;           // created, with its folder, when missing
 });
+services.AddSingleton<IUserProvider, SanctuaryUsers>();   // who makes each change; required (see Users)
 
 var provider = services.BuildServiceProvider();
 var data = provider.GetRequiredService<IObjectDataManager>();
@@ -135,6 +136,7 @@ and is compiled and run by the tests in `tests/TFM.Nucleus.DocSamples`.
 | [Saving and deleting](https://github.com/twofatmonkeys/Nucleus/blob/master/docs/guide/saving.md) | Batches, unique violations, change notifications |
 | [Tables and schema](https://github.com/twofatmonkeys/Nucleus/blob/master/docs/guide/schema.md) | Table names, renames, what gets a table |
 | [Providers](https://github.com/twofatmonkeys/Nucleus/blob/master/docs/guide/providers.md) | SQL Server, PostgreSQL and SQLite, their options, the store packages |
+| [Object log](https://github.com/twofatmonkeys/Nucleus/blob/master/docs/guide/object-log.md) | The history of every change saved and deleted, with who made it, for a history tab on any object |
 | [Users](https://github.com/twofatmonkeys/Nucleus/blob/master/docs/guide/users.md) | `IUser` and `IUserProvider`: who is signed in, for libraries built on Nucleus |
 | [Testing](https://github.com/twofatmonkeys/Nucleus/blob/master/docs/guide/testing.md) | Testing against a live database with `TFM.Nucleus.Testing` |
 | [Known limits](https://github.com/twofatmonkeys/Nucleus/blob/master/docs/guide/known-limits.md) | What a consumer must work with today |

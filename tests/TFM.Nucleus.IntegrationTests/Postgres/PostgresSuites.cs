@@ -209,4 +209,7 @@ namespace TFM.Nucleus.IntegrationTests.Postgres
 
         protected override Task<object?> ScalarAsync(string sql) => Fixture.Database.ScalarAsync(sql, Ct);
     }
+
+    [Collection(PostgresCollection.Name)]
+    public sealed class PostgresObjectLogIntegrationTests(PostgresFixture fixture) : ObjectLogIntegrationTests(fixture);
 }
