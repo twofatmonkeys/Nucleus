@@ -62,6 +62,18 @@ namespace TFM.Nucleus
     { }
 
     /// <summary>
+    /// Records the values of the property, or on a type of every property it has, in full, however
+    /// long. Without it, a value longer than <see cref="PropertyChange.CappedLength"/> characters is
+    /// cut to that length, with its full length noted, in the audit summary and the object log.
+    /// <c>[AbbreviatedLogging]</c> on a property wins: an abbreviated property records no values at
+    /// all. Inherited, like <see cref="SuppressLoggingAttribute"/>: a base type that logs its data in
+    /// full makes that decision for the types derived from it.
+    /// </summary>
+    [AttributeUsage(AttributeTargets.Class | AttributeTargets.Property, Inherited = true)]
+    public sealed class DetailedLoggingAttribute : Attribute
+    { }
+
+    /// <summary>
     /// Omits the type or property from audit logging. Deliberately inherited: a base type that
     /// opts out of logging is making a decision about its data, and a derived type should have to
     /// opt back in explicitly rather than start logging it by default.

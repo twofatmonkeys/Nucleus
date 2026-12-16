@@ -252,7 +252,8 @@ namespace TFM.Nucleus
 
         /// <summary>
         /// The changes as a JSON array a history can show as a table. Values are written as text
-        /// in the invariant culture, an entity as its ID; an abbreviated change has no values.
+        /// in the invariant culture, an entity as its ID, and capped unless the property is detailed;
+        /// an abbreviated change has no values.
         /// </summary>
         internal static string ToJson(IReadOnlyList<PropertyChange> changes)
         {
@@ -268,8 +269,8 @@ namespace TFM.Nucleus
                         json.WriteBoolean("abbreviated", true);
                     else
                     {
-                        WriteValue(json, "from", change.From);
-                        WriteValue(json, "to", change.To);
+                        WriteValue(json, "from", change.From, change.Detailed);
+                        WriteValue(json, "to", change.To, change.Detailed);
                     }
                     json.WriteEndObject();
                 }
@@ -278,12 +279,12 @@ namespace TFM.Nucleus
             return Encoding.UTF8.GetString(buffer.WrittenSpan);
         }
 
-        private static void WriteValue(Utf8JsonWriter json, string name, object? value)
+        private static void WriteValue(Utf8JsonWriter json, string name, object? value, bool detailed)
         {
             if (value is null)
                 json.WriteNull(name);
             else
-                json.WriteString(name, FormatValue(value));
+                json.WriteString(name, PropertyChange.Cap(FormatValue(value), detailed));
         }
 
         internal static string FormatValue(object value) => value switch
