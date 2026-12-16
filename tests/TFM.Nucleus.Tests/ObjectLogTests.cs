@@ -40,6 +40,13 @@ namespace TFM.Nucleus.Tests
         [DatabaseColumn]
         public int Capacity { get => GetValue<int>(); set => SetValue(value); }
 
+        [DatabaseColumn(ColumnDataType.Unicode, -1)]
+        public string? Story { get => GetValue<string>(); set => SetValue(value); }
+
+        [DatabaseColumn(ColumnDataType.Unicode, -1)]
+        [DetailedLogging]
+        public string? Plan { get => GetValue<string>(); set => SetValue(value); }
+
         [LinkWhenLogging]
         [LinkedObject]
         [DatabaseColumn]
@@ -55,6 +62,30 @@ namespace TFM.Nucleus.Tests
         public string? Name { get => GetValue<string>(); set => SetValue(value); }
 
         public NucleusChildCollection<OlFeed, OlResident> Feeds => GetChildCollection<OlFeed, OlResident>();
+    }
+
+    /// <summary>Every property logged in full, by the type's own declaration.</summary>
+    [DetailedLogging]
+    public class OlLedger : CoreObject<OlLedger>
+    {
+        [DatabaseColumn(ColumnDataType.Unicode, -1)]
+        public string? Text { get => GetValue<string>(); set => SetValue(value); }
+
+        [DatabaseColumn(ColumnDataType.Unicode, -1)]
+        [AbbreviatedLogging]
+        public string? Secret { get => GetValue<string>(); set => SetValue(value); }
+    }
+
+    public abstract class OlDetailedBase<T> : CoreObject<T> where T : OlDetailedBase<T>;
+
+    /// <summary>A type whose base declares [DetailedLogging].</summary>
+    [DetailedLogging]
+    public abstract class OlDetailedRoot<T> : OlDetailedBase<T> where T : OlDetailedRoot<T>;
+
+    public class OlDerivedLedger : OlDetailedRoot<OlDerivedLedger>
+    {
+        [DatabaseColumn(ColumnDataType.Unicode, -1)]
+        public string? Text { get => GetValue<string>(); set => SetValue(value); }
     }
 
     public class OlFeed : CoreChildObject<OlFeed, OlResident>
@@ -215,6 +246,95 @@ namespace TFM.Nucleus.Tests
         [InlineData("Brenda", null, true, "cleared value from Name")]
         public void PropertyChange_IsWordedAsTheAuditSummaryWordsIt(string? from, string? to, bool abbreviated, string expected) =>
             Assert.Equal(expected, new PropertyChange("Name", from, to, abbreviated).ToString());
+
+        #endregion
+
+        #region Long values
+
+        private const int Cut = PropertyChange.CappedLength;
+
+        // A value exactly as long as the cap; everything below is relative to it.
+        private static readonly string AtCap = new('a', Cut);
+
+        private static string Count(int length) => length.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
+
+        [Fact]
+        public void A_Value_OfTheCappedLength_IsWhole_AndALongerOne_IsCutWithItsLength()
+        {
+            Assert.Equal(250, Cut);
+            Assert.Equal(AtCap, PropertyChange.Cap(AtCap));
+            Assert.Equal($"{AtCap}... ({Count(Cut + 1)} chars)", PropertyChange.Cap(AtCap + "b"));
+            Assert.Equal($"{AtCap}... (2,345 chars)", PropertyChange.Cap(new string('a', 2345)));
+            Assert.Equal(AtCap + "b", PropertyChange.Cap(AtCap + "b", detailed: true));
+        }
+
+        [Fact]
+        public void The_Summary_CapsALongValue_UnlessTheChangeIsDetailed()
+        {
+            var change = new PropertyChange("Story", AtCap + "tail", "new", false);
+
+            Assert.Equal($"updated Story from {AtCap}... ({Count(Cut + 4)} chars)", change.ToString());
+            Assert.Equal($"updated Story from {AtCap}tail", (change with { Detailed = true }).ToString());
+            Assert.Equal("updated Story to a new value", (change with { Abbreviated = true, Detailed = true }).ToString());
+        }
+
+        [Fact]
+        public void A_DetailedProperty_OrAPropertyOfADetailedType_IsMarkedDetailed()
+        {
+            var enclosure = Stored(new OlEnclosure { Story = "a", Plan = "b" });
+            enclosure.Story = "c";
+            enclosure.Plan = "d";
+            var ledger = Stored(new OlLedger { Text = "a", Secret = "s" });
+            ledger.Text = "b";
+            ledger.Secret = "t";
+            var derived = Stored(new OlDerivedLedger { Text = "a" });
+            derived.Text = "b";
+
+            Assert.False(enclosure.PendingChanges.Single(c => c.Property == nameof(OlEnclosure.Story)).Detailed);
+            Assert.True(enclosure.PendingChanges.Single(c => c.Property == nameof(OlEnclosure.Plan)).Detailed);
+            Assert.True(ledger.PendingChanges.Single(c => c.Property == nameof(OlLedger.Text)).Detailed);
+            Assert.True(Assert.Single(derived.PendingChanges).Detailed);
+            // An abbreviated property of a detailed type still records no values.
+            var secret = ledger.PendingChanges.Single(c => c.Property == nameof(OlLedger.Secret));
+            Assert.True(secret.Abbreviated);
+            Assert.Equal("updated Secret to a new value", secret.ToString());
+        }
+
+        [Fact]
+        public void The_ObjectLog_CapsLongValues_InItsTextAndItsJson_UnlessDetailed()
+        {
+            var writer = NewWriter(out _);
+            var longStory = new string('s', Cut + 150);
+            var longPlan = new string('p', Cut + 150);
+            var enclosure = Stored(new OlEnclosure { Name = "Canopy", Story = longStory, Plan = longPlan });
+            enclosure.Story = longStory + "!";
+            enclosure.Plan = longPlan + "!";
+
+            var entry = Assert.Single(Capture(writer, enclosure));
+
+            using var json = JsonDocument.Parse(entry.ChangesJson!);
+            var changes = json.RootElement.EnumerateArray().ToDictionary(c => c.GetProperty("property").GetString()!);
+            Assert.Equal($"{new string('s', Cut)}... ({Count(Cut + 150)} chars)", changes["Story"].GetProperty("from").GetString());
+            Assert.Equal($"{new string('s', Cut)}... ({Count(Cut + 151)} chars)", changes["Story"].GetProperty("to").GetString());
+            Assert.Equal(longPlan, changes["Plan"].GetProperty("from").GetString());
+            Assert.Equal(longPlan + "!", changes["Plan"].GetProperty("to").GetString());
+            Assert.Contains($"updated Story from {new string('s', Cut)}... ({Count(Cut + 150)} chars)", entry.Entry);
+            Assert.Contains($"updated Plan from {longPlan}", entry.Entry);
+        }
+
+        [Fact]
+        public void The_ILoggerSummary_CapsLongValues_Too()
+        {
+            var logger = new RecordingLogger();
+            var enclosure = Stored(new OlEnclosure { Story = new string('s', Cut + 150) });
+            enclosure.Story = "short";
+
+            ((ICoreObject)enclosure).CommitChanges(logger);
+
+            var summary = Assert.Single(logger.Entries).Message;
+            Assert.Contains($"updated Story from {new string('s', Cut)}... ({Count(Cut + 150)} chars)", summary);
+            Assert.DoesNotContain(new string('s', Cut + 1), summary);
+        }
 
         #endregion
 

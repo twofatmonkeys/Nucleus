@@ -28,6 +28,12 @@ namespace TFM.Nucleus
         public bool RetrieveOnDemand { get; }
         public bool SuppressLogging { get; }
         public bool AbbreviatedLogging { get; }
+
+        /// <summary>
+        /// The property's values are logged in full, however long. Without it a value is cut to
+        /// <see cref="PropertyChange.CappedLength"/> characters wherever a change is written out.
+        /// </summary>
+        public bool DetailedLogging => false;
         public bool LinkWhenLogging { get; }
 
         public bool IsLinkedObject { get; }

@@ -3,6 +3,17 @@
 What changed in behaviour, newest first, one section per piece of work. When upgrading, read down
 from the top until you reach a section you have already taken.
 
+## Long values are capped in logs
+
+- **Each value longer than 250 characters is cut to its first 250, followed by its length**
+  (`... (2,345 chars)`), in the object log's `Entry` and `ChangesJson` and in the `ILogger` audit
+  summary, which used to write values in full.
+- **`[DetailedLogging]`**, new, on a property or on a type (inherited), keeps its values whole.
+  `[AbbreviatedLogging]` still records no values, and wins over it.
+- **`PropertyChange.Detailed`**, `PropertyChange.CappedLength` and `PropertyChange.Cap(...)` are
+  new; `IPropertySchema.DetailedLogging` has a default body, so another implementation compiles.
+- **What to change:** nothing. Mark `[DetailedLogging]` where a long value must be kept whole.
+
 ## A user provider is required at startup
 
 - **Resolving the `IObjectDataManager` that `AddNucleusData()` registers throws
@@ -37,7 +48,7 @@ from the top until you reach a section you have already taken.
   compiles and loads as it did. The log stores the IP address; the user agent is for other uses.
 - **`ICoreObject.PendingChanges`** lists what the next save writes, each property with its stored
   and new value (`PropertyChange`). It is what the audit summary and the log are built from; the
-  summary's words are unchanged.
+  summary's words are unchanged (a long value is now capped: see above).
 - **The `ILogger` audit is unchanged**, and is a separate switch (`EnableAuditLogging`). Its row in
   the options table said it summarised deletes; it never did, and now says so.
 - **What to change:** nothing to keep working. A site with `ReadOnlySchema` lets the schema update

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection.Emit;
@@ -113,6 +113,7 @@ namespace TFM.Nucleus
         public readonly bool RetrieveOnDemand;
         public readonly bool SuppressLogging;
         public readonly bool AbbreviatedLogging;
+        public readonly bool DetailedLogging;
         public readonly bool LinkWhenLogging;
         [Obsolete("Set for a [ParentObject] property and read by nothing.")]
         public bool SkipOnDbRead => _skipOnDbRead;
@@ -239,6 +240,7 @@ namespace TFM.Nucleus
         bool IPropertySchema.RetrieveOnDemand => RetrieveOnDemand;
         bool IPropertySchema.SuppressLogging => SuppressLogging;
         bool IPropertySchema.AbbreviatedLogging => AbbreviatedLogging;
+        bool IPropertySchema.DetailedLogging => DetailedLogging;
         bool IPropertySchema.LinkWhenLogging => LinkWhenLogging;
         bool IPropertySchema.IsLinkedObject => IsLinkedObject;
         bool IPropertySchema.ForceLinkedSave => ForceLinkedSave;
@@ -335,6 +337,9 @@ namespace TFM.Nucleus
                 ForceLinkedSave = ((LinkedObjectAttribute?)pInfo.GetCustomAttribute(typeof(LinkedObjectAttribute)))?.ForceSave ?? false;
             SuppressLogging = Attribute.IsDefined(PropertyInfo, typeof(SuppressLoggingAttribute));
             AbbreviatedLogging = Attribute.IsDefined(PropertyInfo, typeof(AbbreviatedLoggingAttribute));
+            // On the property, or on the entity type (or a base of it) for every property it has.
+            DetailedLogging = Attribute.IsDefined(PropertyInfo, typeof(DetailedLoggingAttribute))
+                || Attribute.IsDefined(typeof(T), typeof(DetailedLoggingAttribute), inherit: true);
             LinkWhenLogging = Attribute.IsDefined(PropertyInfo, typeof(LinkWhenLoggingAttribute));
             var childInterface = Type.GetInterfaces()
                 .FirstOrDefault(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(INucleusChildCollection<,>));
