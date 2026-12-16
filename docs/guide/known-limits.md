@@ -150,6 +150,28 @@ finding in [`docs/code-review-findings.md`](../code-review-findings.md), which h
 - **The one side of a linked collection is a root.** A child type cannot hold one, because its
   parent's cascade deletes it without loading it, where members could not be checked for.
 
+## The object log
+
+- **Entries still queued when the process stops abruptly are lost.** The [object log](object-log.md)
+  is written in the background so that a save never waits for it. A host that shuts down by
+  disposing its service provider writes what is queued, waiting up to 5 seconds; a crash, a kill or
+  a power cut does not. The log is a history for people to read, not a record the data depends on.
+- **Entries the database refuses are dropped.** A write of the log that fails is tried again when
+  the failure is transient, up to 3 times, and otherwise dropped with an error in the application's
+  log, at most one a minute. A full queue (10,000 entries) drops new entries the same way.
+- **A context a provider hands out directly is not logged**, as it is not audited (see
+  [Saving](#saving)). Neither is a delete of rows that went with their owner: the owner's entry
+  stands for them.
+- **A delete by predicate that matches more than 10,000 rows is one entry**, which says how many
+  rows went and links to none of them. Up to 10,000, each row gets an entry of its own, at the cost
+  of one read of their IDs before the delete.
+- **Nucleus never deletes entries.** The tables grow until the application or the database's own
+  tools archive or purge them.
+- **A page of history reads the IDs of every entry about the object first.** `LoadHistoryAsync`
+  finds the object's entries through their links, by an indexed column, then orders and pages
+  them. An object with tens of thousands of entries pays for reading all of their IDs on every
+  page; a busy root with a long life is where to expect it.
+
 ## Connections and logging
 
 - **SQL Server's notification listener is one connection outside `MaxConnectionPoolSize`.** A
@@ -160,9 +182,5 @@ finding in [`docs/code-review-findings.md`](../code-review-findings.md), which h
   ambient transaction, so opening a transactional context, or saving or deleting through the
   manager, inside a scope fails with `DataContextException` of kind `AmbientTransaction`. Make the
   context's transaction the unit of work: open it with `CreateContextAsync<T>` and commit it.
-- **`[LinkWhenLogging]` does nothing yet.** It is meant to attach the linked object's type and ID
-  to the log entry's linked objects. The implementation did not come across from the library
-  Nucleus grew out of and is to be restored; until then the attribute is checked (on a property
-  whose type is not an entity it fails the schema build) and otherwise ignored.
 - **SQLite takes a file path only.** An in-memory database and any `file:` URI, one naming a file
   on disk included, are refused.

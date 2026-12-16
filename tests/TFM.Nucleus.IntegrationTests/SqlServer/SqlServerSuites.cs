@@ -216,4 +216,7 @@ namespace TFM.Nucleus.IntegrationTests.SqlServer
 
         protected override Task<object?> ScalarAsync(string sql) => Fixture.Database.ScalarAsync(sql, Ct);
     }
+
+    [Collection(SqlServerCollection.Name)]
+    public sealed class SqlServerObjectLogIntegrationTests(SqlServerFixture fixture) : ObjectLogIntegrationTests(fixture);
 }

@@ -227,4 +227,7 @@ namespace TFM.Nucleus.IntegrationTests.Sqlite
 
         protected override Task<object?> ScalarAsync(string sql) => Fixture.Database.ScalarAsync(sql, Ct);
     }
+
+    [Collection(SqliteCollection.Name)]
+    public sealed class SqliteObjectLogIntegrationTests(SqliteFixture fixture) : ObjectLogIntegrationTests(fixture);
 }

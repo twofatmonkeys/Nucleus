@@ -140,6 +140,7 @@ replaced before it builds the new one, so until then the table has neither.
 | `[DatabaseTable("tbl_Name")]` | The table name, used as written in place of the one the naming policy would give. Not inherited. See [Table names](schema.md#table-names). |
 | `[TableNaming(style, levels)]` | The naming policy of this type's table, in place of the provider's. Inherited, so it can sit on a root. See [Table names](schema.md#table-names). |
 | `[LegacyTableNames("tbl_Old", ...)]` | Earlier names of the type's table. A missing table is renamed from the one of them that exists. Not inherited. See [Table names](schema.md#table-names). |
+| `[OptionalTable]` | A table the application can run without: one that records what it does (an audit, a log), never data it works with. Under `ReadOnlySchema`, a missing or out-of-date optional table is left out with a warning instead of stopping the provider. Not inherited. The [object log](object-log.md#a-read-only-schema)'s tables are optional. |
 
 Deletion is opt-in. Nothing is deleted unless a `[Deletable]` declaration says so: on the type, on
 a child collection property, or on an owner above a child type. See [Deleting](relationships.md#deleting).
@@ -225,9 +226,9 @@ The [Relationships](relationships.md) page explains these; this is the list.
 
 | Attribute | Effect |
 |---|---|
-| `[SuppressLogging]` | Omits the type or property from audit summaries. Note it is inherited, so applying it to a base class silences every descendant. |
+| `[SuppressLogging]` | Omits the type or property from audit summaries and from the [object log](object-log.md). Note it is inherited, so applying it to a base class silences every descendant. |
 | `[AbbreviatedLogging]` | Records that the property changed without recording the values, for long or sensitive data. |
-| `[LinkWhenLogging]` | Marks a linked object whose type and ID are to be attached to the log entry's linked objects. Not applied yet: the attribute is read into the schema and nothing acts on it. See [Known limits](known-limits.md#known-limits). |
+| `[LinkWhenLogging]` | On a property holding another entity: each object log entry about this object is also linked to that entity, so the change shows in its history too. The link is made from the ID the property holds; the entity is never loaded for it. See [Linked objects](object-log.md#linked-objects). |
 | `[RetrieveOnDemand]` | On a child collection, makes it lazy (see [Relationship attributes](#relationship-attributes)). On any other property it has no effect. |
 
 ## The static API

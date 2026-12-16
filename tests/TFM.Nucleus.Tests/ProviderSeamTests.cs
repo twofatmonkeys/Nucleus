@@ -128,17 +128,42 @@ namespace TFM.Nucleus.Tests
             var offenders = new List<string>();
             foreach (var assembly in NeutralAssemblies())
             {
-                var bytes = System.IO.File.ReadAllBytes(assembly.Location);
+                var literals = StringLiterals(assembly.Location);
                 foreach (var marker in sqlMarkers)
                 {
-                    var pattern = System.Text.Encoding.Unicode.GetBytes(marker);
-                    if (bytes.AsSpan().IndexOf(pattern) >= 0)
+                    if (literals.Any(literal => literal.Contains(marker, StringComparison.Ordinal)))
                         offenders.Add($"{assembly.GetName().Name}: \"{marker}\"");
                 }
             }
 
             Assert.True(offenders.Count == 0,
                 $"SQL text found in neutral assemblies:{Environment.NewLine}{string.Join(Environment.NewLine, offenders)}");
+        }
+
+        [Fact]
+        public void TheLiteralScan_ReadsTheLiteralsTheCodeWrites() =>
+            // A scan that read nothing would pass the tripwire above for any code.
+            Assert.Contains("A signed-in user is required and nobody is signed in.",
+                StringLiterals(typeof(UserRequiredException).Assembly.Location));
+
+        /// <summary>
+        /// Every string literal the assembly holds: its #US heap, read entry by entry. The scan used
+        /// to search the whole file's bytes, which also matched metadata tables by chance (two row
+        /// indices of 0x003A read as "::"); only the literals say what the code writes.
+        /// </summary>
+        private static List<string> StringLiterals(string path)
+        {
+            using var pe = new System.Reflection.PortableExecutable.PEReader(System.IO.File.OpenRead(path));
+            var metadata = System.Reflection.Metadata.PEReaderExtensions.GetMetadataReader(pe);
+            List<string> literals = [];
+            // Offset 0 of the heap is the empty string; the first literal starts at 1.
+            var handle = System.Reflection.Metadata.Ecma335.MetadataTokens.UserStringHandle(1);
+            while (!handle.IsNil)
+            {
+                literals.Add(metadata.GetUserString(handle));
+                handle = System.Reflection.Metadata.Ecma335.MetadataReaderExtensions.GetNextHandle(metadata, handle);
+            }
+            return literals;
         }
     }
 }

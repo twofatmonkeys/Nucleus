@@ -70,11 +70,44 @@ out by the internal `IDataProvider.RowQueryRunner` that `RelationalDataProvider`
 only assembly besides the tests it does.
 
 `Abstractions` also holds the user contract (`Interfaces\IUser.cs`): `IUser` (a Guid `ID`, `Upn`,
-names, `DisplayName`) and `IUserProvider` (`Get` for the signed-in user or null, `GetRequiredAsync`,
-which starts the application's sign-in and throws `UserRequiredException` where that cannot finish
-before it returns, and `GetAsync(Guid)` for any user). Nucleus ships no implementation and nothing
-in it reads one yet: the application registers its own, and libraries built on Nucleus (per-user
-settings today, auditing to come) ask it who. See `docs\guide\users.md`.
+names, `DisplayName`, and the signed-in client's `IpAddress` and `UserAgent`, null by default) and
+`IUserProvider` (`Get` for the signed-in user or null, `GetRequiredAsync`, which starts the
+application's sign-in and throws `UserRequiredException` where that cannot finish before it
+returns, and `GetAsync(Guid)` for any user). Nucleus ships no implementation: the application
+registers its own, and the object log and libraries built on Nucleus (per-user settings) ask it
+who. The registration is required: `AddNucleusData()`'s manager factory throws
+`UserProviderNotRegisteredException` when the container has none (asked through
+`IServiceProviderIsService`, so a scoped one counts), unless `NucleusOptions.BypassUserRegistration`
+is set, whether or not the object log is on. Hand-built managers, test stacks included, are not
+checked. See `docs\guide\users.md`.
+
+The object log (`docs\guide\object-log.md`) is the persisted audit trail, on by default
+(`NucleusOptions.EnableObjectLog`): `NucleusObjectLogging` (`tbl_ObjectLog`) with its
+`NucleusObjectLogLink` children (`tbl_ObjectLogLink`), both `[OptionalTable]` and
+`[SuppressLogging]`, never deleted by Nucleus. Its entities, `IObjectLog` and the internal
+`ObjectLogWriter` and `ObjectLogCapture` are in `TFM.Nucleus`, because `Data` does not reference
+`TFM.Nucleus`; `AddNucleus()` registers the writer as `IObjectLog` and as `IObjectLogSink`
+(Abstractions), the contract the manager reports through, and `AddNucleusData()` sets it on the
+manager (`ObjectDataManager.ObjectLog`). A manager built by hand, a test stack's included, keeps
+none. Entries are captured on the caller's thread as `ObjectLogDraft`s (opaque `IObjectLogEntry`s
+to the manager: text and changes JSON written, links listed) from `ICoreObject.PendingChanges`
+(the one walk of what a save writes, with stored values, which the `ILogger` summary is built
+from too) and one `SaveGraph` walk, stamped with `IUserProvider.Get()` only once there are
+entries, held by a manager context's `ContextWork` until it commits (or queued by `MarkSaved`
+after the manager's own commit), then turned into entities and written in the background: a
+bounded channel (10,000, new entries shed with a throttled warning), batches of 500 saved through
+the manager, a transient failure retried 3 times, anything else dropped and logged, nothing
+thrown. Building the entities on the caller's thread cost a save about 4.5 KB an object; the
+drafts cost about 2 KB. Every delete reports to the observer from
+`DbDataContext.ExecuteDeleteCore`: a delete by object carries its objects
+(`DeleteWhereQuery.DeletedObjects`), a delete by predicate reads the IDs it matches first (up to
+`IContextObserver.DeletedRowsReadLimit`, past which one entry counts them) only when the observer
+`RecordsDeletedRows`, and a save's removal deletes (`IsSaveRemoval`) are left to the save's
+capture. Links are made from what an object holds (`GetPropertyValue`), never by loading: itself,
+its owner chain, and its `[LinkWhenLogging]` properties one level into a held object. Under
+`ReadOnlySchema`, `SchemaManager` leaves out `[OptionalTable]` tables that are missing or differ
+(`IsLeftOut`) instead of failing, and the manager tells the sink (`StoreUnavailable`), which turns
+the log off.
 
 `TFM.Nucleus` owns the entity model. `CoreObject` keeps committed and pending property
 dictionaries rather than fields, which is what makes change tracking and partial updates possible.

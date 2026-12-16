@@ -34,6 +34,18 @@ namespace TFM.Nucleus.Data.Queries
         /// <summary>The table being deleted from, with the cascade below it.</summary>
         public DeleteTarget Root { get; }
 
+        /// <summary>
+        /// True for a delete a save runs for children or members removed from a collection. The
+        /// save reports those itself, so the context does not report them as deletes.
+        /// </summary>
+        internal bool IsSaveRemoval { get; set; }
+
+        /// <summary>
+        /// The objects a delete by object removes, which the context reports as they are. Null for
+        /// a delete by predicate, whose rows are read by ID when an observer records them.
+        /// </summary>
+        internal IReadOnlyList<ICoreObject>? DeletedObjects { get; set; }
+
         /// <param name="renderer">The provider's renderer.</param>
         /// <param name="tableSchema">The table of the type being deleted.</param>
         /// <param name="resolveTable">
