@@ -554,60 +554,52 @@ namespace TFM.Nucleus
         }
         private string _getChangeLogEntry()
         {
-            if (!IsReadOnly && !IsNew && HasChangedProperties)
-            {
-                var sb = new StringBuilder();
-                foreach (var prop in ChangedProperties)
-                {
-                    // A key with no matching property is not a failure worth aborting the audit
-                    // entry for: it happens when a column still exists in the database but the
-                    // property has been removed from the class.
-                    var schema = ObjectSchema.TryGetProperty(prop.Key);
-                    if (schema is null)
-                        continue;
-                    if (!schema.SuppressLogging)
-                    {
-                        sb.Append(", ");
-                        if (schema.AbbreviatedLogging)
-                        {
-                            if (prop.Value == null)
-                                sb.Append($"cleared value from {prop.Key}");
-                            else
-                                sb.Append($"updated {prop.Key} to a new value");
-                        }
-                        else
-                        {
-                            if (prop.Value == null)
-                            {
-                                if (_properties.TryGetValue(prop.Key, out var value))
-                                {
-                                    if (value != null)
-                                        sb.Append($"removed {value} from {prop.Key}");
-                                    else
-                                        sb.Append($"cleared {prop.Key}");
-                                }
-                                else
-                                    sb.Append($"cleared {prop.Key}");
-                            }
-                            else
-                            {
-                                if (_properties.TryGetValue(prop.Key, out var value))
-                                {
-                                    if (value == null)
-                                        sb.Append($"set {prop.Key}");
-                                    else
-                                        sb.Append($"updated {prop.Key} from {value}");
-                                }
-                                else
-                                    sb.Append($"set {prop.Key}");
-                            }
-                        }
-                    }
-                }
-                return sb.Append('.').ToString();
-            }
-            else
+            if (IsReadOnly || IsNew || !HasChangedProperties)
                 return "";
+            var sb = new StringBuilder();
+            foreach (var change in CollectPendingChanges(ignoreTypeSuppression: true))
+                sb.Append(", ").Append(change.ToString());
+            return sb.Append('.').ToString();
+        }
+
+        IReadOnlyList<PropertyChange> ICoreObject.PendingChanges => PendingChanges;
+
+        /// <inheritdoc cref="ICoreObject.PendingChanges"/>
+        [JsonIgnore]
+        public IReadOnlyList<PropertyChange> PendingChanges =>
+            IsReadOnly || ObjectSchema.SuppressLogging || !HasChangedProperties ? [] : CollectPendingChanges(ignoreTypeSuppression: false);
+
+        /// <summary>
+        /// The one walk of the pending changes. An update lists every changed property that the
+        /// schema knows and does not suppress, the parent included, since moving a child is a change.
+        /// A create lists the values it starts with, less the ID, the timestamp and the parent,
+        /// which say nothing about the row's content. <paramref name="ignoreTypeSuppression"/> is
+        /// for the summary, whose caller has already checked the type.
+        /// </summary>
+        private List<PropertyChange> CollectPendingChanges(bool ignoreTypeSuppression)
+        {
+            List<PropertyChange> changes = [];
+            if (IsReadOnly || (!ignoreTypeSuppression && ObjectSchema.SuppressLogging))
+                return changes;
+            var isNew = IsNew;
+            foreach (var (name, value) in ChangedProperties)
+            {
+                // A key with no matching property is not a failure worth dropping the change set
+                // for: it happens when a column still exists in the database but the property
+                // has been removed from the class.
+                var schema = ObjectSchema.TryGetProperty(name);
+                if (schema is null || schema.SuppressLogging)
+                    continue;
+                if (isNew)
+                {
+                    if (value is null || schema.IsParentObject || name is nameof(ID) or nameof(Timestamp))
+                        continue;
+                    changes.Add(new PropertyChange(name, null, value, schema.AbbreviatedLogging));
+                }
+                else
+                    changes.Add(new PropertyChange(name, _properties.TryGetValue(name, out var stored) ? stored : null, value, schema.AbbreviatedLogging));
+            }
+            return changes;
         }
 
 

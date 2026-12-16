@@ -219,8 +219,6 @@ found are fixed (see "Found by the documentation review" under Fixed). Still ope
 - **SQL Server error 334 is a `SqlDataProviderException`, not a `DatabaseException`.** It is
   deliberate (the message says what to change), and the one database failure that is not one.
   Documented in the guide's Failures section.
-- **`[LinkWhenLogging]` on a property that is not an entity fails the schema build**, though the
-  attribute does nothing else yet.
 - **Not tested: the retried opens of the catalog readers and the SQL Server subscription.** They
   go through `ConnectionOpener`, which has its own cover, but no test makes one of those opens fail
   transiently.
@@ -242,10 +240,6 @@ A review of the whole public surface against `PublicApiSnapshot.cs`. The traps a
   `SchemaManager.InitializeAsync`, `RelationalDataProvider.InitializeAsync`). They work, no
   consumer calls them, and an overload beside them would make a call without arguments ambiguous.
   Left until a major version.
-- **`[LinkWhenLogging]` is parsed and not applied.** It is to attach the linked object's type and
-  ID to the log entry's linked objects. The implementation did not come across from the library
-  Nucleus grew out of and is to be restored. `GetLinkedIDsForLogging` is its unused half and
-  stays. Listed in the guide's known limits.
 - **The synchronous save never reaches the bulk engine.** `DbDataContext.ExecuteSQL` splits an
   oversized write into commands; only `ExecuteSQLAsync` hands it to the bulk engine. Listed in the
   guide's known limits.
@@ -555,6 +549,44 @@ What the failure contract below ("A database failure was a bare Exception") does
   `StatementTimeoutSeconds` and `SchemaCommandTimeoutSeconds`.
 
 ## Fixed
+
+### The audit trail of the library Nucleus grew out of was never restored (December 2026)
+
+The library Nucleus grew out of kept a persisted log of every create, update and delete, each
+entry linked to the object, to what its `[LinkWhenLogging]` properties held and to any objects the
+caller named, so an application could show any object's history. Nucleus kept the attribute and
+an interface sketch, and audited only as text to `ILogger`, and only the object a save was asked
+for: its children, links and members were committed with no logger. The guide's options table
+also said the `ILogger` audit summarised deletes; nothing ever did.
+
+Now the [object log](guide/object-log.md) does what the original did, on by default:
+
+- `ICoreObject.PendingChanges` is the one walk of what a save writes, with the stored values,
+  which only `CoreObject` holds. The `ILogger` summary is built from it, word for word as before.
+- The capture walks the save's `SaveGraph` once, so every changed child, link and member, and
+  every removal, has an entry. Each is linked by what the object holds, never by loading a link,
+  because a link read through its property would load it.
+- Deletes are reported from `DbDataContext.ExecuteDeleteCore`, the one place every delete runs:
+  a delete by object carries its objects (`DeleteWhereQuery.DeletedObjects`), a delete by
+  predicate reads the IDs it matches first, and a save's removal deletes are marked
+  (`IsSaveRemoval`) so they are not reported twice.
+- The writer lives in `TFM.Nucleus` beside its entities, because `Data` does not reference
+  `TFM.Nucleus`; the manager reports to it through `IObjectLogSink` (Abstractions).
+- The caller's thread captures a draft, not an entity: measured on 100 objects, building the
+  entities there allocated about 4.5 KB an object, the drafts about 2 KB. The writer builds the
+  entities. Against the log off, on the SQL Server test database a batch of 100 saved in the same
+  time within noise and allocated about 300 KB more, process-wide, the writer's own work included.
+  The gated benchmarks, whose stacks keep no log, were unchanged.
+- The SQL tripwire (`ProviderSeamTests`) scanned the whole file's bytes and matched two metadata
+  row indices of 0x003A as `::` once the new types shifted the tables. It now reads the #US heap,
+  the string literals it was meant to scan, with a check that it reads them.
+- `[OptionalTable]` keeps a read-only schema that lacks the log's tables from stopping the
+  application, since the log only observes.
+
+Cover: `ObjectLogTests` (capture, links, the writer's queue, failures and shedding, registration)
+and `ObjectLogIntegrationTests` on every engine (graph saves, a context's rollback and commit,
+removals, deletes by object and by predicate, notes, paging, a read-only schema without the
+tables). The `ILogger` audit still summarises no delete; the options table now says so.
 
 ### SQL Server's connections enabled MARS, which nothing in Nucleus needed (November 2026)
 

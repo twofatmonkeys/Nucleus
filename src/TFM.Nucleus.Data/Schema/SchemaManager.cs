@@ -80,9 +80,51 @@ namespace TFM.Nucleus.Data.Schema
                 await _store.Catalog.CreateDatabaseAsync(async, cancellationToken);
             }
             Status = await CheckCore(async, cancellationToken);
+            if (Status == DataSchemaStatus.NotCurrent && _store.ReadOnlySchema && LeaveOutOptionalTables() is { Count: > 0 } leftOut)
+            {
+                // The schema cannot be updated here, and a table the application can run without
+                // must not stop it: check again without the optional tables. What writes them
+                // asks IsLeftOut and turns itself off.
+                Status = await CheckCore(async, cancellationToken);
+                if (Status == DataSchemaStatus.Ok)
+                    _logger?.LogWarning("The optional tables {tables} are missing or out of date and the schema is read-only, so they are left out until the schema is updated.",
+                        string.Join(", ", leftOut));
+                else
+                    RestoreOptionalTables();   // other tables are the trouble: the provider fails as it would have, with every table in its schema
+            }
             if (Status == DataSchemaStatus.NotCurrent && !_store.ReadOnlySchema)
                 Status = await UpdateCore(async, cancellationToken);
             return Status;
+        }
+
+        private readonly HashSet<Type> _leftOut = [];
+
+        /// <summary>True when <paramref name="type"/>'s table was left out because a read-only schema lacked it.</summary>
+        internal bool IsLeftOut(Type type) => _leftOut.Contains(type);
+
+        /// <summary>
+        /// Drops the <see cref="OptionalTableAttribute"/> tables from the schema and returns their
+        /// names; empty when there are none.
+        /// </summary>
+        private List<string> LeaveOutOptionalTables()
+        {
+            List<string> names = [];
+            foreach (var (type, table) in TableCache)
+                if (Attribute.IsDefined(type, typeof(OptionalTableAttribute), inherit: false) && TableCache.TryRemove(type, out _))
+                {
+                    _leftOut.Add(type);
+                    names.Add(table.TableName);
+                }
+            if (names.Count > 0)
+                BuildSchema();
+            return names;
+        }
+
+        /// <summary>Puts the tables <see cref="LeaveOutOptionalTables"/> dropped back into the schema.</summary>
+        private void RestoreOptionalTables()
+        {
+            _leftOut.Clear();
+            BuildSchema();
         }
 
         /// <summary>
@@ -94,7 +136,7 @@ namespace TFM.Nucleus.Data.Schema
         {
             // A rooted provider only builds/migrates tables for entity types under its root.
             foreach (var objSchema in _objectSchemaProvider.GetAll()!
-                .Where(x => x.IsDatabaseEnabled && DataProviderRegistry.IsUnderRoot(x.Type, _store.RootType)))
+                .Where(x => x.IsDatabaseEnabled && DataProviderRegistry.IsUnderRoot(x.Type, _store.RootType) && !_leftOut.Contains(x.Type)))
             {
                 if (!TableCache.ContainsKey(objSchema.Type))
                     TableCache[objSchema.Type] = new TableSchema(objSchema, _store.TableNaming);

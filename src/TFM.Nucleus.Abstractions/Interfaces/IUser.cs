@@ -19,6 +19,20 @@ namespace TFM.Nucleus
 
         /// <summary>The name to show for the user. Never empty: an application with no better name gives the <see cref="Upn"/>.</summary>
         string DisplayName { get; }
+
+        /// <summary>
+        /// The address the user's current request or session comes from, or null where there is
+        /// none. Only the signed-in user (<see cref="IUserProvider.Get"/>,
+        /// <see cref="IUserProvider.GetRequiredAsync"/>) has one: a user looked up by ID
+        /// (<see cref="IUserProvider.GetAsync"/>) is not connected to anything.
+        /// </summary>
+        string? IpAddress => null;
+
+        /// <summary>
+        /// The user agent of the user's current request, for a web application, or null. Like
+        /// <see cref="IpAddress"/>, only the signed-in user has one.
+        /// </summary>
+        string? UserAgent => null;
     }
 
     /// <summary>
@@ -46,6 +60,25 @@ namespace TFM.Nucleus
         /// application has no directory to look one up in.
         /// </summary>
         Task<IUser?> GetAsync(Guid id, CancellationToken cancellationToken = default);
+    }
+
+    /// <summary>
+    /// The application registered no <see cref="IUserProvider"/>, so Nucleus cannot say who made a
+    /// change, and the data manager refuses to start. Register the application's provider, or set
+    /// <see cref="NucleusOptions.BypassUserRegistration"/> to start without one.
+    /// </summary>
+    public class UserProviderNotRegisteredException : NucleusException
+    {
+        public UserProviderNotRegisteredException()
+            : this("No IUserProvider is registered, so Nucleus cannot record who makes each change. " +
+                   "Register the application's IUserProvider (a singleton), or set NucleusOptions.BypassUserRegistration to start without one.")
+        {
+        }
+
+        public UserProviderNotRegisteredException(string message, Exception? innerException = null)
+            : base(message, innerException)
+        {
+        }
     }
 
     /// <summary>

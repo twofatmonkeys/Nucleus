@@ -1,4 +1,4 @@
-﻿using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using System;
 using System.Collections;
@@ -45,6 +45,73 @@ namespace TFM.Nucleus.Data
 
         /// <summary>The layered cache backing [Cacheable] types (whole collection + Guid index).</summary>
         public NucleusCache Cache { get; }
+
+        private IObjectLogSink? _objectLog;
+
+        /// <summary>
+        /// The object log this manager reports its changes to: the one <c>AddNucleus()</c>
+        /// registers (resolve it as <see cref="IObjectLogSink"/>), which <c>AddNucleusData()</c>
+        /// sets. A manager built by hand keeps no log unless it is given one here.
+        /// </summary>
+        public IObjectLogSink? ObjectLog
+        {
+            get => _objectLog;
+            init
+            {
+                _objectLog = value;
+                value?.Attach(this);
+            }
+        }
+
+        /// <summary>The object log when it is keeping entries, else null: one test, so a manager without one pays nothing.</summary>
+        private IObjectLogSink? LiveObjectLog => _objectLog is { IsEnabled: true } log && ObjectLogStored(log) ? log : null;
+
+        // 0 not known yet, 1 the log's provider has its table, 2 it does not.
+        private int _objectLogStore;
+
+        /// <summary>
+        /// Whether the provider that stores the log's entries has their table, known once it has
+        /// initialised: a read-only schema can start without it. A log that cannot be stored is
+        /// told so, and turns itself off.
+        /// </summary>
+        private bool ObjectLogStored(IObjectLogSink log)
+        {
+            var known = Volatile.Read(ref _objectLogStore);
+            if (known != 0)
+                return known == 1;
+            string? unavailable = null;
+            IDataProvider? provider = null;
+            try
+            {
+                provider = _registry.GetProvider(log.EntryType);
+            }
+            catch (InvalidOperationException)
+            {
+                // Asked once and cached: only rooted providers are registered, none of them the log's.
+                unavailable = $"no data provider stores {log.EntryType.Name}. Register one that is not rooted to keep the log.";
+            }
+            if (provider is RelationalDataProvider relational)
+            {
+                if (relational.Schema.Status == DataSchemaStatus.NotInitialized)
+                    return true;
+                if (relational.Schema.IsLeftOut(log.EntryType))
+                    unavailable = "the schema is read-only and its tables are missing or out of date. Let the schema update once to keep it.";
+            }
+            if (unavailable != null)
+                log.StoreUnavailable(unavailable);
+            Volatile.Write(ref _objectLogStore, unavailable == null ? 1 : 2);
+            return unavailable == null;
+        }
+
+        /// <summary>
+        /// Gives a context the manager runs a delete on an observer that records what it deleted,
+        /// when the object log is keeping entries. Its entries are queued when the context commits.
+        /// </summary>
+        private void RecordDeletes(IDataContext context)
+        {
+            if (LiveObjectLog != null && context is IObservedContext observed)
+                observed.Observer = new ContextWork(this);
+        }
 
         /// <summary>
         /// Conservative post-commit eviction: the type itself, its linked types, and its child
@@ -121,6 +188,8 @@ namespace TFM.Nucleus.Data
             private readonly HashSet<Type> _written = [];
             private List<(ILogger Logger, LogLevel Level, string Message, Exception? Exception)>? _audit;
             private Dictionary<ILogger, HeldLogger>? _loggers;
+            // The object log entries of the work, queued only once it commits.
+            private List<IObjectLogEntry>? _logEntries;
 
             public void Saving(IEnumerable<ICoreObject?> objects)
             {
@@ -129,9 +198,31 @@ namespace TFM.Nucleus.Data
                         _written.Add(obj.GetType());
                 foreach (var type in LinkTypes(objects.OfType<ICoreObject>()))
                     _written.Add(type);
+                if (manager.LiveObjectLog is { } log)
+                    Hold(log.CaptureSave(objects));
             }
 
             public void Deleted(Type type) => _written.Add(type);
+
+            public bool RecordsDeletedRows => manager.LiveObjectLog != null;
+
+            public void DeletedRows(Type type, IReadOnlyList<ICoreObject> objects)
+            {
+                if (manager.LiveObjectLog is { } log)
+                    Hold(log.CaptureDeleted(objects));
+            }
+
+            public void DeletedRows(Type type, IReadOnlyList<Guid> ids, int affected)
+            {
+                if (manager.LiveObjectLog is { } log && manager._objectSchema.Get(type) is { } schema)
+                    Hold(log.CaptureDeleted(schema, ids, affected));
+            }
+
+            private void Hold(IReadOnlyList<IObjectLogEntry>? entries)
+            {
+                if (entries != null)
+                    (_logEntries ??= []).AddRange(entries);
+            }
 
             public ILogger? AuditLoggerFor(Type type)
             {
@@ -154,12 +245,18 @@ namespace TFM.Nucleus.Data
                 foreach (var type in _written)
                     manager.EvictCache(type);
                 _written.Clear();
+                if (_logEntries is { Count: > 0 })
+                {
+                    manager._objectLog?.Enqueue(_logEntries);
+                    _logEntries = null;
+                }
             }
 
             public void Abandoned()
             {
                 _audit?.Clear();
                 _written.Clear();
+                _logEntries = null;
             }
 
             /// <summary>Holds what it is given until the work commits: an entry for a change that rolled back would be false.</summary>
@@ -219,6 +316,9 @@ namespace TFM.Nucleus.Data
                 if (status != DataProviderStatus.Ok)
                     worst = status;
             }
+            // Settled now rather than at the first write, so IObjectLog.IsEnabled is right from the start.
+            if (_objectLog is { IsEnabled: true } log)
+                ObjectLogStored(log);
             return worst;
         }
 
@@ -281,6 +381,9 @@ namespace TFM.Nucleus.Data
         /// </summary>
         private void MarkSaved<T>(IEnumerable<T> objs, IEnumerable<Type> writtenTypes) where T : ICoreObject
         {
+            // Read before the objects are marked saved, which clears what they changed.
+            if (LiveObjectLog is { } log)
+                log.Enqueue(log.CaptureSave(objs.Cast<ICoreObject?>()));
             foreach (var obj in objs)
                 obj.CommitChanges(AuditLoggerFor(obj.GetType()));
             foreach (var type in writtenTypes)
@@ -361,9 +464,10 @@ namespace TFM.Nucleus.Data
         {
             foreach (var (provider, queries, types) in BuildDeleteQueriesByProvider(objs))
             {
-                OperationRetry.Run(provider, (provider, queries), static s =>
+                OperationRetry.Run(provider, (provider, queries, manager: this), static s =>
                 {
                     using var context = s.provider.CreateContext(ContextOptions.Transactional);
+                    s.manager.RecordDeletes(context);
                     try
                     {
                         context.ExecuteQueries(s.queries);
@@ -388,9 +492,10 @@ namespace TFM.Nucleus.Data
         {
             foreach (var (provider, queries, types) in BuildDeleteQueriesByProvider(objs))
             {
-                await OperationRetry.RunAsync(provider, (provider, queries), static async (s, ct) =>
+                await OperationRetry.RunAsync(provider, (provider, queries, manager: this), static async (s, ct) =>
                 {
                     using var context = await s.provider.CreateContextAsync(ContextOptions.Transactional, ct);
+                    s.manager.RecordDeletes(context);
                     try
                     {
                         await context.ExecuteQueriesAsync(s.queries, ct);
@@ -468,9 +573,10 @@ namespace TFM.Nucleus.Data
             if (!ExpressionParser.CheckDeletePredicate(predicate.Body))
                 return 0;
             var provider = ProviderFor<T>();
-            var affected = OperationRetry.Run(provider, (provider, predicate), static s =>
+            var affected = OperationRetry.Run(provider, (provider, predicate, manager: this), static s =>
             {
                 using var context = s.provider.CreateContext(ContextOptions.Transactional);
+                s.manager.RecordDeletes(context);
                 try
                 {
                     var affected = context.DeleteWhere(s.predicate);
@@ -494,9 +600,10 @@ namespace TFM.Nucleus.Data
             if (!ExpressionParser.CheckDeletePredicate(predicate.Body))
                 return 0;
             var provider = ProviderFor<T>();
-            var affected = await OperationRetry.RunAsync(provider, (provider, predicate), static async (s, ct) =>
+            var affected = await OperationRetry.RunAsync(provider, (provider, predicate, manager: this), static async (s, ct) =>
             {
                 await using var context = await s.provider.CreateContextAsync(ContextOptions.Transactional, ct);
+                s.manager.RecordDeletes(context);
                 try
                 {
                     var affected = await context.DeleteWhereAsync(s.predicate, ct);

@@ -26,6 +26,7 @@ services.AddNucleusSqliteDataProvider(options =>
 {
     options.Database = databaseFile;           // created, with its folder, when missing
 });
+services.AddSingleton<IUserProvider, SanctuaryUsers>();   // who makes each change; required (see Users)
 
 var provider = services.BuildServiceProvider();
 var data = provider.GetRequiredService<IObjectDataManager>();
@@ -223,7 +224,7 @@ store takes. Do not cast it to `ObjectDataManager`. Every call on it:
 | `DeleteWhereAsync<T>(predicate, token)` | Deletes by predicate without loading. |
 | `LoadChildCollectionAsync(collection, token)` | Loads an excluded or lazy collection. |
 | `SubscribeToChangesAsync<T>(token)` | Change notifications from the provider that owns `T`. |
-| `CreateContextAsync<T>(options, token)` | A caller-owned context on the provider that owns `T`, for one transaction across several types, committed by `CommitAsync`. Transactional unless the options say otherwise. Once it commits, what it saved is audited and the caches of what it wrote are evicted. See the known limits: until v3 one disposed without a commit still commits unless the provider sets `RequireCommit`. |
+| `CreateContextAsync<T>(options, token)` | A caller-owned context on the provider that owns `T`, for one transaction across several types, committed by `CommitAsync`. Transactional unless the options say otherwise. Once it commits, what it saved is audited, what it saved and deleted is written to the object log, and the caches of what it wrote are evicted. See the known limits: until v3 one disposed without a commit still commits unless the provider sets `RequireCommit`. |
 | `InitializeDataProviderAsync()` | Creates or migrates every registered provider's schema. |
 | `Status` | The worst status among the registered providers; `Ok` only when every one is. |
 
@@ -295,10 +296,10 @@ two that root the provider at a base type so one application can span several da
 
 | Method | Package | Purpose |
 |---|---|---|
-| `AddNucleus()` | `TFM.Nucleus` (package) | Registers the schema provider and derives `AppName` and `AppVersion` from the entry assembly. Note this overload sets `ReadOnlySchema` to `false`, which enables automatic schema creation and migration. |
+| `AddNucleus()` | `TFM.Nucleus` (package) | Registers the schema provider and the [object log](object-log.md) (`IObjectLog`, on by default), and derives `AppName` and `AppVersion` from the entry assembly. Note this overload sets `ReadOnlySchema` to `false`, which enables automatic schema creation and migration. |
 | `AddNucleus(Action<NucleusOptions>)` | `TFM.Nucleus` (package) | The same, with explicit options. `ReadOnlySchema` defaults to `true` here. An `AppName` or `AppVersion` the options leave unset is read from the entry assembly. |
 | `AddNucleusLogging()` | `TFM.Nucleus` (package) | Opt-in. Persists host log entries as `NucleusLogEntry` rows, in a table named like any other entity's (see [Table names](schema.md#table-names)). |
-| `AddNucleusData()` | `TFM.Nucleus.Data` | Registers the provider registry and the object data manager, and publishes the ambient runtime that the static API uses. |
+| `AddNucleusData()` | `TFM.Nucleus.Data` | Registers the provider registry and the object data manager, which reports its changes to the object log, and publishes the ambient runtime that the static API uses. The manager refuses to start without a registered `IUserProvider` unless `BypassUserRegistration` is set. |
 | `AddNucleusSqlServerDataProvider()` | `TFM.Nucleus.Data.SQL` | Configures from the `SQL_SERVER`, `SQL_DATABASE`, `SQL_USERNAME` and `SQL_PASSWORD` environment variables. |
 | `AddNucleusSqlServerDataProvider(Action<SQLConfiguration>)` | `TFM.Nucleus.Data.SQL` | Configures explicitly. |
 | `AddNucleusSqlServerDataProvider<TRoot>(Action<SQLConfiguration>)` | `TFM.Nucleus.Data.SQL` | Registers a provider rooted at `TRoot`, for spanning several databases. |
@@ -317,9 +318,11 @@ two that root the provider at a base type so one application can span several da
 | Option | Default | Meaning |
 |---|---|---|
 | `ReadOnlySchema` | `true` | When true the schema is verified but never written. The parameterless `AddNucleus()` sets it false. |
-| `AppName` | entry assembly name | Reported to a SQL Server or PostgreSQL server as the application name (not when the provider is given a raw `ConnectionString`, which carries its own), and written on each entry `AddNucleusLogging` persists. Resolved at registration: the value set, or else the entry assembly's name. |
-| `AppVersion` | entry assembly version | Written on each entry `AddNucleusLogging` persists. Resolved at registration: the value set, or else the entry assembly's informational version (without build metadata), or else its assembly version. |
-| `EnableAuditLogging` | `true` | Writes change summaries such as "Updated Name from A to B" on save and delete. |
+| `AppName` | entry assembly name | Reported to a SQL Server or PostgreSQL server as the application name (not when the provider is given a raw `ConnectionString`, which carries its own), and written on each entry `AddNucleusLogging` persists and each object log entry. Resolved at registration: the value set, or else the entry assembly's name. |
+| `AppVersion` | entry assembly version | Written on each entry `AddNucleusLogging` persists and each object log entry. Resolved at registration: the value set, or else the entry assembly's informational version (without build metadata), or else its assembly version. |
+| `EnableObjectLog` | `true` | Keeps the [object log](object-log.md): a history of every create, update and delete in the `tbl_ObjectLog` table, with who made it. |
+| `BypassUserRegistration` | `false` | Lets the data manager start with no `IUserProvider` registered. Without it, resolving the manager throws `UserProviderNotRegisteredException`. See [Users](users.md#the-provider). |
+| `EnableAuditLogging` | `true` | Writes change summaries such as "Updated Name from A to B" to the application's `ILogger` when a save commits. Deletes are not summarised; the object log records them. |
 | `AuditLogLevel` | `Information` | The level those summaries are written at. The category is the entity type's full name. |
 | `LogEntityMinimumLevel` | `Warning` | Minimum level for host log entries persisted by `AddNucleusLogging()`. |
 
@@ -336,6 +339,7 @@ Keep the password out of the file:
 // The password comes from a secret store, not from the file.
 services.AddNucleus(options => configuration.GetSection("Nucleus").Bind(options));
 services.AddNucleusData();
+services.AddSingleton<IUserProvider, SanctuaryUsers>();
 services.AddNucleusSqlServerDataProvider(options =>
 {
     configuration.GetSection("Database").Bind(options);

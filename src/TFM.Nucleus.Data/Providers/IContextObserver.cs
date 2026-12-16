@@ -18,6 +18,29 @@ namespace TFM.Nucleus.Data.Providers
         /// <summary>A delete of rows of <paramref name="type"/> has run.</summary>
         void Deleted(Type type);
 
+        /// <summary>
+        /// True when the observer records which rows a delete removed. A delete by predicate then
+        /// reads the IDs it matches before it runs, which it otherwise does not pay for.
+        /// </summary>
+        bool RecordsDeletedRows { get; }
+
+        /// <summary>
+        /// A delete the caller asked for, of the given objects of <paramref name="type"/>, has run.
+        /// Not called for the deletes a save runs for removed children, which the save reports.
+        /// </summary>
+        void DeletedRows(Type type, IReadOnlyList<ICoreObject> objects);
+
+        /// <summary>
+        /// A delete by predicate of rows of <paramref name="type"/> has run. <paramref name="ids"/>
+        /// are the rows it matched, read before it ran, unless more than
+        /// <see cref="DeletedRowsReadLimit"/> matched, when they are empty and
+        /// <paramref name="affected"/> says how many went.
+        /// </summary>
+        void DeletedRows(Type type, IReadOnlyList<Guid> ids, int affected);
+
+        /// <summary>The most IDs a delete by predicate reads for <see cref="DeletedRows(Type, IReadOnlyList{Guid}, int)"/>.</summary>
+        const int DeletedRowsReadLimit = 10_000;
+
         /// <summary>The logger an object's changes are audited through, or null for none. What it is given is held until <see cref="Committed"/>.</summary>
         ILogger? AuditLoggerFor(Type type);
 

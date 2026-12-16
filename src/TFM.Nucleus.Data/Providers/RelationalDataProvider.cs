@@ -278,7 +278,11 @@ namespace TFM.Nucleus.Data.Providers
         {
             if (objs == null)
                 return null;
-            return CreateDeleteByIdQuery(GetTableSchema<T>(), objs.Where(o => o != null && !o.IsNew).Select(o => o.ID));
+            List<ICoreObject> deleted = [.. objs.Where(o => o != null && !o.IsNew)];
+            if (CreateDeleteByIdQuery(GetTableSchema<T>(), deleted.Select(o => o.ID)) is not { } query)
+                return null;
+            query.DeletedObjects = deleted;
+            return query;
         }
 
         /// <summary>Deletes rows of one table by ID, cascading to child collection rows.</summary>
@@ -394,7 +398,10 @@ namespace TFM.Nucleus.Data.Providers
                     ?? throw new NotSupportedException(
                         $"{removed.Key.Name} children were removed from a collection, but this provider does not store {removed.Key.Name}, so the save cannot delete them.");
                 if (DeleteWhereQuery.ForRemovedChildren(Renderer, table, Schema.GetTableSchema, removed.Select(o => o.ID)) is { } delete)
+                {
+                    delete.IsSaveRemoval = true;
                     queries.Add(delete);
+                }
             }
             foreach (var removed in graph.RemovedMembers.GroupBy(o => o.GetType()))
             {
@@ -402,7 +409,10 @@ namespace TFM.Nucleus.Data.Providers
                     ?? throw new NotSupportedException(
                         $"{removed.Key.Name} members were removed from a linked collection, but this provider does not store {removed.Key.Name}, so the save cannot delete them.");
                 if (DeleteWhereQuery.ForIds(Renderer, table, Schema.GetTableSchema, removed.Select(o => o.ID)) is { } delete)
+                {
+                    delete.IsSaveRemoval = true;
                     queries.Add(delete);
+                }
             }
             var writes = new List<(Type Type, IEnumerable<Query> Queries)>();
             foreach (var links in graph.Links.GroupBy(o => o.GetType()))

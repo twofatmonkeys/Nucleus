@@ -14,6 +14,8 @@ namespace PortlyPrimate
 
         public IObjectDataManager Data => _provider!.GetRequiredService<IObjectDataManager>();
 
+        public IObjectLog ObjectLog => _provider!.GetRequiredService<IObjectLog>();
+
         public async ValueTask InitializeAsync() =>
             _provider = await Registration.QuickStartAsync(Path.Combine(_folder, "sanctuary.db"));
 
@@ -113,6 +115,64 @@ namespace PortlyPrimate
             users.SignedIn = brenda;
             Assert.Equal("Hello, Brenda Keeper. Brenda Keeper read a weigh-in by Colin", await UserSamples.WhoAsync(users, colin.ID, Ct));
             Assert.EndsWith("someone who has left", await UserSamples.WhoAsync(users, Guid.NewGuid(), Ct));
+        }
+
+        [Fact]
+        public async Task TheObjectLog_KeepsTheHistoryOfEachObject()
+        {
+            var data = sanctuary.Data;
+            var mavis = new Keeper { Name = "Mavis", Email = $"mavis-{Guid.NewGuid():N}@portlyprimate.example" };
+            var nightShift = new Troop { Name = "The Night Shift", Motto = "Later" };
+            await data.SaveAsync(mavis, Ct);
+            await data.SaveAsync(nightShift, Ct);
+            var brenda = new Resident { Name = "Brenda", Keeper = mavis };
+            await data.SaveAsync(brenda, Ct);
+            var samples = new ObjectLogSamples(data, sanctuary.ObjectLog);
+
+            await samples.WriteAsync(brenda, nightShift, Ct);
+            await sanctuary.ObjectLog.FlushAsync(Ct);
+            var history = await samples.HistoryAsync(brenda, Ct);
+
+            Assert.True(sanctuary.ObjectLog.IsEnabled);
+            Assert.Equal([ObjectLogKind.Note, ObjectLogKind.Updated, ObjectLogKind.Created], history.Select(e => e.Kind));
+            Assert.Equal($"Updated {brenda}, updated Name from Brenda.", history[1].Entry);
+            // [LinkWhenLogging] on Resident.Keeper puts Brenda's entries, the note included, in Mavis's history.
+            var mavisHistory = await sanctuary.ObjectLog.LoadHistoryAsync(mavis, cancellationToken: Ct);
+            Assert.Equal([ObjectLogKind.Note, ObjectLogKind.Updated, ObjectLogKind.Created, ObjectLogKind.Created], mavisHistory.Select(e => e.Kind));
+            Assert.Equal([null, brenda.ID, brenda.ID, mavis.ID], mavisHistory.Select(e => e.ObjectID));
+            Assert.Single(await sanctuary.ObjectLog.LoadHistoryAsync(nightShift, cancellationToken: Ct), e => e.Kind == ObjectLogKind.Note);
+        }
+
+        [Fact]
+        public void WithoutAUserProvider_TheManagerRefusesToStart_UnlessBypassed()
+        {
+            ServiceCollection Register(Action<IServiceCollection> nucleus)
+            {
+                var services = new ServiceCollection();
+                nucleus(services);
+                services.AddNucleusData();
+                services.AddNucleusSqliteDataProvider(o => o.Database = Path.Combine(Path.GetTempPath(), $"never-{Guid.NewGuid():N}.db"));
+                return services;
+            }
+
+            // Refused before the manager is built, so the ambient runtime this process's guide uses is untouched.
+            using var refusing = Register(s => s.AddNucleus()).BuildServiceProvider();
+            Assert.Throws<UserProviderNotRegisteredException>(() => refusing.GetRequiredService<IObjectDataManager>());
+
+            // Resolving a bypassing manager would publish it as the ambient runtime; the unit tests resolve one.
+            using var bypassing = Register(Registration.WithoutUsers).BuildServiceProvider();
+            Assert.True(bypassing.GetRequiredService<Microsoft.Extensions.Options.IOptions<NucleusOptions>>().Value.BypassUserRegistration);
+        }
+
+        [Fact]
+        public void TheObjectLog_CanBeTurnedOff()
+        {
+            var services = new ServiceCollection();
+            Registration.WithoutTheObjectLog(services);
+            using var provider = services.BuildServiceProvider();
+
+            Assert.False(provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<NucleusOptions>>().Value.EnableObjectLog);
+            Assert.False(provider.GetRequiredService<IObjectLog>().IsEnabled);
         }
 
         [Fact]

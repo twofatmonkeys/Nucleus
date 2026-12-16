@@ -69,7 +69,56 @@ namespace Microsoft.Extensions.DependencyInjection
             // TryAdd, so that calling AddNucleus twice does not register the services twice.
             services.TryAddSingleton<IObjectSchemaProvider, ObjectSchemaProvider>();
             services.TryAddSingleton<INucleusServiceProvider, NucleusServiceProvider>();
+            AddObjectLog(services);
             return services;
+        }
+
+        /// <summary>
+        /// The object log, on by default (<see cref="NucleusOptions.EnableObjectLog"/>). One
+        /// instance under both of its contracts: <see cref="IObjectLog"/> for the application and
+        /// <see cref="IObjectLogSink"/> for the data manager, which attaches itself to it.
+        /// </summary>
+        private static void AddObjectLog(IServiceCollection services)
+        {
+            // Created by the container, so the container disposes it, which writes what is queued.
+            services.TryAddSingleton(sp => new ObjectLogWriter(
+                sp.GetService<Microsoft.Extensions.Options.IOptions<NucleusOptions>>()?.Value ?? new NucleusOptions(),
+                UserProviderFrom(sp),
+                sp.GetService<Microsoft.Extensions.Logging.ILoggerFactory>()?.CreateLogger("TFM.Nucleus.ObjectLog")));
+            services.TryAddSingleton<IObjectLogSink>(sp => sp.GetRequiredService<ObjectLogWriter>());
+            services.TryAddSingleton<IObjectLog>(sp =>
+            {
+                // The manager first: it builds the providers, then takes the log, so the container
+                // disposes the log, writing what is queued, before the providers it writes through.
+                var manager = sp.GetService<TFM.Nucleus.Data.IObjectDataManager>();
+                var log = sp.GetRequiredService<ObjectLogWriter>();
+                // The manager attaches itself when it is built; one registered in its place is
+                // attached here, so the log can still be read and written through it.
+                if (manager != null)
+                    log.Attach(manager);
+                return log;
+            });
+        }
+
+        /// <summary>
+        /// The application's user provider, looked up when the log first needs it rather than
+        /// when the log is built, and kept. One the container cannot hand to a singleton (a
+        /// scoped registration under scope validation) gives entries no user rather than failing.
+        /// </summary>
+        private static Func<IUserProvider?> UserProviderFrom(IServiceProvider services)
+        {
+            IUserProvider? resolved = null;
+            var looked = false;
+            return () =>
+            {
+                if (!looked)
+                {
+                    // Marked first: a lookup that throws is reported once by the log, not repeated on every save.
+                    looked = true;
+                    resolved = services.GetService<IUserProvider>();
+                }
+                return resolved;
+            };
         }
 
         /// <summary>

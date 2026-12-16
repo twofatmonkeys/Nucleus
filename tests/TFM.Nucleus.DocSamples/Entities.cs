@@ -86,7 +86,9 @@ namespace PortlyPrimate
         public string? Name { get => GetValue<string>(); set => SetValue(value); }
 
         // A reference to another root. It is stored as the keeper's ID; [DatabaseColumn] gives it a column.
+        // [LinkWhenLogging] puts every change to a resident in its keeper's history too.
         [LinkedObject]
+        [LinkWhenLogging]
         [DatabaseColumn]
         public Keeper? Keeper { get => GetValue<Keeper>(); set => SetValue(value); }
 

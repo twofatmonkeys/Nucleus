@@ -20,6 +20,18 @@ namespace TFM.Nucleus
         protected bool HasChangedLinkedObjects(out ICoreObject[]? objects);
         //static abstract IEnumerable<T> BindDataSet<T>(IDataSet dataSet) where T : ICoreObject, new();
         public Dictionary<string, object?> ChangedProperties { get; }
+
+        /// <summary>
+        /// What the next save writes of the object's own properties, in a form an audit can
+        /// record: each property that changed, with the value it had and the value it is changing
+        /// to, or, for a new object, each property it starts with a value in, less its ID, its
+        /// timestamp and its parent. A property or type marked <c>[SuppressLogging]</c> is left out.
+        /// Empty when nothing changed or the object is read only. Read it before the save is
+        /// committed, which clears it.
+        /// </summary>
+        /// <remarks>An implementation that predates this member lists nothing.</remarks>
+        public IReadOnlyList<PropertyChange> PendingChanges => [];
+
         public void CommitChanges(ILogger? logger = null);
 
         /// <summary>
