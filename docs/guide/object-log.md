@@ -44,6 +44,13 @@ An entry is a `NucleusObjectLogging` row in `tbl_ObjectLog`, and each object it 
 | `AppName`, `AppVersion` | The application that made the change, from `NucleusOptions`. |
 | `LinkedObjects` | The objects the entry concerns. See below. |
 
+Each value longer than 250 characters is cut to its first 250, followed by its length, as in
+`<p>Welcome to the... (2,345 chars)`, in both `Entry` and `ChangesJson`, so a page body or a
+template saved on every edit does not fill the log. The cap is on each `from` and `to` value, not
+on the entry: URLs, paths and short descriptions stay whole, and an entry that changes several
+properties shows each of them. Mark a property, or a whole type, `[DetailedLogging]` to keep its
+values whole.
+
 ### Who made the change
 
 The log asks the application's `IUserProvider` (see [Users](users.md)) who is signed in, with

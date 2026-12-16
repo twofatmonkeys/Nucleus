@@ -228,6 +228,7 @@ The [Relationships](relationships.md) page explains these; this is the list.
 |---|---|
 | `[SuppressLogging]` | Omits the type or property from audit summaries and from the [object log](object-log.md). Note it is inherited, so applying it to a base class silences every descendant. |
 | `[AbbreviatedLogging]` | Records that the property changed without recording the values, for long or sensitive data. |
+| `[DetailedLogging]` | On a property, or on a type for every property it has: records the values in full, however long. Without it each value longer than 250 characters (`PropertyChange.CappedLength`) is cut to its first 250, followed by its length (`... (2,345 chars)`), in audit summaries and the [object log](object-log.md). Inherited. `[AbbreviatedLogging]` on a property wins. |
 | `[LinkWhenLogging]` | On a property holding another entity: each object log entry about this object is also linked to that entity, so the change shows in its history too. The link is made from the ID the property holds; the entity is never loaded for it. See [Linked objects](object-log.md#linked-objects). |
 | `[RetrieveOnDemand]` | On a child collection, makes it lazy (see [Relationship attributes](#relationship-attributes)). On any other property it has no effect. |
 

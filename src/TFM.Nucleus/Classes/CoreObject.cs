@@ -1,4 +1,4 @@
-﻿using TFM.Nucleus.Data;
+using TFM.Nucleus.Data;
 using System.Collections.Concurrent;
 using System.ComponentModel.DataAnnotations.Schema;
 using System.ComponentModel;
@@ -594,10 +594,10 @@ namespace TFM.Nucleus
                 {
                     if (value is null || schema.IsParentObject || name is nameof(ID) or nameof(Timestamp))
                         continue;
-                    changes.Add(new PropertyChange(name, null, value, schema.AbbreviatedLogging));
+                    changes.Add(new PropertyChange(name, null, value, schema.AbbreviatedLogging) { Detailed = schema.DetailedLogging });
                 }
                 else
-                    changes.Add(new PropertyChange(name, _properties.TryGetValue(name, out var stored) ? stored : null, value, schema.AbbreviatedLogging));
+                    changes.Add(new PropertyChange(name, _properties.TryGetValue(name, out var stored) ? stored : null, value, schema.AbbreviatedLogging) { Detailed = schema.DetailedLogging });
             }
             return changes;
         }

@@ -1,4 +1,4 @@
-﻿# AGENTS.md
+# AGENTS.md
 
 Repo level notes for anyone, human or agent, working in this repo.
 
@@ -103,7 +103,10 @@ drafts cost about 2 KB. Every delete reports to the observer from
 (`DeleteWhereQuery.DeletedObjects`), a delete by predicate reads the IDs it matches first (up to
 `IContextObserver.DeletedRowsReadLimit`, past which one entry counts them) only when the observer
 `RecordsDeletedRows`, and a save's removal deletes (`IsSaveRemoval`) are left to the save's
-capture. Links are made from what an object holds (`GetPropertyValue`), never by loading: itself,
+capture. Each value is cut to `PropertyChange.CappedLength` (250) characters, with its length noted,
+by `PropertyChange.Cap`, in the `ILogger` summary and the log's text and JSON alike, unless the
+property or its type is `[DetailedLogging]` (`PropertyChange.Detailed`, set in `CoreObject`'s
+one walk of the changes). Links are made from what an object holds (`GetPropertyValue`), never by loading: itself,
 its owner chain, and its `[LinkWhenLogging]` properties one level into a held object. Under
 `ReadOnlySchema`, `SchemaManager` leaves out `[OptionalTable]` tables that are missing or differ
 (`IsLeftOut`) instead of failing, and the manager tells the sink (`StoreUnavailable`), which turns

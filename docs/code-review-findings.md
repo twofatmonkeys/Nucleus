@@ -562,7 +562,7 @@ also said the `ILogger` audit summarised deletes; nothing ever did.
 Now the [object log](guide/object-log.md) does what the original did, on by default:
 
 - `ICoreObject.PendingChanges` is the one walk of what a save writes, with the stored values,
-  which only `CoreObject` holds. The `ILogger` summary is built from it, word for word as before.
+  which only `CoreObject` holds. The `ILogger` summary is built from it, word for word as before (since capped: see "Long values are capped in logs" in the behaviour changes).
 - The capture walks the save's `SaveGraph` once, so every changed child, link and member, and
   every removal, has an entry. Each is linked by what the object holds, never by loading a link,
   because a link read through its property would load it.
