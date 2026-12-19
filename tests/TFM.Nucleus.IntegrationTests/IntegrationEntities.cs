@@ -220,6 +220,30 @@ namespace TFM.Nucleus.IntegrationTests
         public string? FilePath { get => GetValue<string>(); set => SetValue(value); }
     }
 
+    /// <summary>The keeper an <see cref="IntCoveredPet"/> points at.</summary>
+    [Deletable(DeleteBehavior.Hard)]
+    public class IntCoverKeeper : CoreObject<IntCoverKeeper>
+    {
+        [DatabaseColumn]
+        public string? Name { get => GetValue<string>(); set => SetValue(value); }
+    }
+
+    /// <summary>
+    /// A reference whose foreign key a [TableIndex] leads with, so the column gets no index of its
+    /// own. Its table is changed under the schema lock by the [TableIndex] suite.
+    /// </summary>
+    [Deletable(DeleteBehavior.Hard)]
+    [TableIndex("KeeperName", nameof(Keeper), nameof(Name))]
+    public class IntCoveredPet : CoreObject<IntCoveredPet>
+    {
+        [DatabaseColumn]
+        public string? Name { get => GetValue<string>(); set => SetValue(value); }
+
+        [LinkedObject]
+        [DatabaseColumn]
+        public IntCoverKeeper? Keeper { get => GetValue<IntCoverKeeper>(); set => SetValue(value); }
+    }
+
     public class IntKindWidget : CoreObject<IntKindWidget>
     {
         [DatabaseColumn]

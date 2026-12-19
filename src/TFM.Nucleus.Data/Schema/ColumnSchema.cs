@@ -53,7 +53,10 @@ namespace TFM.Nucleus.Data.Schema
 
         public readonly bool Unique;
 
-        /// <summary>The column gets an index of its own: declared, or a child's parent column.</summary>
+        /// <summary>
+        /// The column is indexed: declared, or a child's parent column. A parent column that a
+        /// [TableIndex] leads with gets no index of its own (<see cref="HasColumnIndex"/>).
+        /// </summary>
         public readonly bool Indexed;
 
         public readonly bool IndexDescending;
@@ -68,8 +71,21 @@ namespace TFM.Nucleus.Data.Schema
         /// </summary>
         public bool HasForeignKey { get; internal set; }
 
-        /// <summary>True when the column gets an index of its own (plain or unique).</summary>
-        public bool HasColumnIndex => Indexed || Unique || HasForeignKey;
+        /// <summary>The column's [DatabaseColumn] asks for an index of its own (<c>Indexed = true</c>).</summary>
+        public readonly bool IndexDeclared;
+
+        /// <summary>
+        /// The [TableIndex] that serves a lookup by this column alone
+        /// (<see cref="IObjectSchema.GetCoveringTableIndex"/>), or null. The index a column would
+        /// get only because it is a foreign key or a child's parent column is then not created.
+        /// </summary>
+        public string? CoveringTableIndex { get; }
+
+        /// <summary>
+        /// True when the column gets an index of its own (plain or unique): declared, unique, or a
+        /// foreign key or a child's parent column that no [TableIndex] leads with.
+        /// </summary>
+        public bool HasColumnIndex => Unique || IndexDeclared || ((Indexed || HasForeignKey) && CoveringTableIndex is null);
 
         /// <summary>The length is unlimited.</summary>
         public bool IsMax => DataLength == MaxLength;
@@ -106,6 +122,8 @@ namespace TFM.Nucleus.Data.Schema
             // A child's parent column is always indexed: every child load and every cascaded
             // delete filters on it, and without an index each one scans the child table.
             Indexed = attr.Indexed || propertySchema.IsParentObject;
+            IndexDeclared = attr.Indexed;
+            CoveringTableIndex = owner.GetCoveringTableIndex(propertySchema);
             ClrType = GetClrType(propertySchema);
             RequiresCast = WillRequireCast(propertySchema);
             IndexDescending = attr.IndexDescending;

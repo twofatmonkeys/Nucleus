@@ -3,6 +3,23 @@
 What changed in behaviour, newest first, one section per piece of work. When upgrading, read down
 from the top until you reach a section you have already taken.
 
+## A leading [TableIndex] key counts as an index
+
+- **A column a `[TableIndex]` leads with is indexed by it.** A foreign key column (a
+  `[LinkedObject]`, a `[LinkedBy]` key, a `[ForeignKey]` column) and a child's `Parent` column no
+  longer get an index of their own (`NCI_<table>_<column>`) when a `[TableIndex]` leads with them,
+  and the existing one is dropped at the next start. A unique `[TableIndex]` over several keys does
+  not count, because SQL Server filters it to rows whose keys are all set.
+- **A linked collection's key may be indexed by a `[TableIndex]`.** The schema used to refuse a
+  key that only a `[TableIndex]` indexed, and its message now names both ways.
+- **A column declared `Indexed = true` that a `[TableIndex]` also leads with** keeps both indexes,
+  as before, and initialisation now logs a warning naming the two.
+- **`IObjectSchema.GetCoveringTableIndex`** and **`ColumnSchema.IndexDeclared` and
+  `CoveringTableIndex`** are new. The interface member has a default body, so another
+  implementation still compiles.
+- **What to change:** nothing. Where the warning names a column, remove its `Indexed = true` or
+  the `[TableIndex]` it duplicates.
+
 ## Nested includes
 
 - **`ThenInclude`**, new, goes on from an `Include` to what the included rows hold: a lazy
