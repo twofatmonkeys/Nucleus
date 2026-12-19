@@ -97,7 +97,9 @@ entries, held by a manager context's `ContextWork` until it commits (or queued b
 after the manager's own commit), then turned into entities and written in the background: a
 bounded channel (10,000, new entries shed with a throttled warning), batches of 500 saved through
 the manager, a transient failure retried 3 times, anything else dropped and logged, nothing
-thrown. Building the entities on the caller's thread cost a save about 4.5 KB an object; the
+thrown. Both logs name an object, and a changed entity value, through `ObjectDescriber`: its
+`ToString()` under a thread-local scope in which `CoreObject.ResolveLinkedObject` refuses to load,
+falling back to type and ID with a warning once per type, because that runs inside the save. Building the entities on the caller's thread cost a save about 4.5 KB an object; the
 drafts cost about 2 KB. Every delete reports to the observer from
 `DbDataContext.ExecuteDeleteCore`: a delete by object carries its objects
 (`DeleteWhereQuery.DeletedObjects`), a delete by predicate reads the IDs it matches first (up to

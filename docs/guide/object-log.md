@@ -51,6 +51,20 @@ on the entry: URLs, paths and short descriptions stay whole, and an entry that c
 properties shows each of them. Mark a property, or a whole type, `[DetailedLogging]` to keep its
 values whole.
 
+### How an object is named
+
+The sentence names an object, and a changed value that holds an entity, by its `ToString()`, as the
+`ILogger` summary does. That runs while the change is recorded: inside the save, and on a caller's
+context inside its transaction. So `ToString()` must do no I/O and must not throw.
+
+- Read a `[LinkedObject]` in `ToString()` only as it is held: its ID with `GetLinkedID` (see
+  [Reading what a reference holds](relationships.md#reading-what-a-reference-holds)), or the
+  property itself once it is loaded. Reading an unloaded reference while an object is named is
+  refused rather than run as a query.
+- A `ToString()` that throws, or that reads an unloaded reference, gives way to the name Nucleus
+  gives the object, its type and ID (`Keeper - {id}`), and the application's log gets one warning
+  for the type. The other entries of the save are written as usual, and the save is not affected.
+
 ### Who made the change
 
 The log asks the application's `IUserProvider` (see [Users](users.md)) who is signed in, with
