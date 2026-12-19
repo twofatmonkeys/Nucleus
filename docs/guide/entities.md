@@ -189,6 +189,14 @@ answered from the index alone. SQLite has no included columns and creates the in
 used twice on the type, a property that is not a stored column, a column named twice or a long
 text key fails when the schema is built.
 
+**It indexes its first key.** A lookup by the first key alone uses the index, so a foreign key
+column or a child's `Parent` column it leads with gets no index of its own, and a linked
+collection's key it leads with counts as indexed. A unique index over several keys is the
+exception: SQL Server filters it to rows whose keys are all set, so it cannot serve a lookup by the
+first key alone, and the column keeps its own index. A column declared `Indexed = true` keeps its
+index either way, because it was asked for, and initialisation logs a warning that the table has
+two indexes on it; remove one.
+
 **How it is maintained.** The index is compared and synced like a column index. Changing its keys
 or included columns drops and creates it again, and removing the attribute drops it. Creating one
 over a large table blocks writes to the table while it builds, and the time it took is logged.
