@@ -67,21 +67,23 @@ namespace TFM.Nucleus.Data.Queries
 
         /// <summary>
         /// Adds the query that loads one child collection, with its own non-lazy collections
-        /// below it. False when the provider does not store the child type.
+        /// below it. Null when the provider does not store the child type.
         /// </summary>
-        private bool AddChildCollectionQuery(IPropertySchema childColl)
+        private SelectQuery? AddChildCollectionQuery(IPropertySchema childColl)
         {
+            if (_resolveTable == null)
+                return null;
             var childType = childColl.ChildType ?? childColl.Type.GetGenericArguments()[0];
-            var childTableSchema = _resolveTable!(childType);
+            var childTableSchema = _resolveTable(childType);
             if (childTableSchema == null)
-                return false;
+                return null;
             var childObjSchema = TableSchema!.ObjectSchema.GetObjectSchema(childType);
             var childQuery = new SelectQuery(Renderer, childTableSchema, _resolveTable) { ChildCollectionProperty = childColl.Name };
             var parentProperty = childObjSchema.ParentObjectProperty
                 ?? throw new InvalidQueryException(
                     $"{childObjSchema.Name} is used as a child collection but has no [ParentObject] property.");
             AddChildQuery(childQuery, childTableSchema.FindByPropertyName(parentProperty.Name)?.ColumnName ?? parentProperty.Name);
-            return true;
+            return childQuery;
         }
 
         public SelectQuery Parse(Expression expression)
@@ -282,22 +284,57 @@ namespace TFM.Nucleus.Data.Queries
             LinkedQueries.RemoveAll(q => q.ChildCollectionProperty == propertyName) > 0;
 
         /// <inheritdoc cref="ISelectQuery.IncludeChildCollection"/>
-        public bool IncludeChildCollection(string propertyName)
-        {
-            if (LinkedQueries.Any(q => q.ChildCollectionProperty == propertyName))
-                return true;
-            if (_resolveTable == null || TableSchema?.ObjectSchema.NucleusChildCollectionProperties?.FirstOrDefault(p => p.Name == propertyName) is not { } property)
-                return false;
-            return AddChildCollectionQuery(property);
-        }
+        public bool IncludeChildCollection(string propertyName) =>
+            TableSchema?.ObjectSchema.NucleusChildCollectionProperties?.FirstOrDefault(p => p.Name == propertyName) is { } property &&
+            Include(property) != null;
 
         /// <inheritdoc cref="ISelectQuery.IncludeLinkedObject"/>
-        public bool IncludeLinkedObject(string propertyName)
+        public bool IncludeLinkedObject(string propertyName) =>
+            TableSchema?.ObjectSchema.LinkedObjectProperties?.FirstOrDefault(p => p.Name == propertyName) is { } property &&
+            Include(property) != null;
+
+        /// <inheritdoc cref="ISelectQuery.IncludeLinkedCollection"/>
+        public bool IncludeLinkedCollection(string propertyName) =>
+            TableSchema?.ObjectSchema.LinkedCollectionProperties.FirstOrDefault(p => p.Name == propertyName) is { } property &&
+            Include(property) != null;
+
+        /// <inheritdoc cref="ISelectQuery.IncludePath"/>
+        public bool IncludePath(string path)
         {
-            if (LinkedQueries.Any(q => q.LinkedObjectProperty == propertyName))
-                return true;
-            if (TableSchema is not { } table || table.ObjectSchema.LinkedObjectProperties?.FirstOrDefault(p => p.Name == propertyName) is not { } property)
+            if (TableSchema is not { } table)
                 return false;
+            var level = this;
+            foreach (var step in IncludePaths.Resolve(table.ObjectSchema, path))
+            {
+                if (level.Include(step) is not { } next)
+                    return false;
+                level = next;
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// The query that loads <paramref name="property"/> of this query's rows: the one already
+        /// added, so paths that share a step share its query, or a new one. Null for a child
+        /// collection the provider does not store; a reference or a linked collection it does
+        /// not store throws, since leaving it out would bring back a query per row.
+        /// </summary>
+        internal SelectQuery? Include(IPropertySchema property)
+        {
+            foreach (var query in LinkedQueries)
+                if (query is SelectQuery linked && property.Name ==
+                    (property.IsLinkedObject ? linked.LinkedObjectProperty
+                    : property.IsLinkedCollection ? linked.LinkedCollectionProperty
+                    : linked.ChildCollectionProperty))
+                    return linked;
+            return property.IsLinkedObject ? AddLinkedObjectQuery(property)
+                : property.IsLinkedCollection ? AddLinkedCollectionQuery(property)
+                : AddChildCollectionQuery(property);
+        }
+
+        private SelectQuery AddLinkedObjectQuery(IPropertySchema property)
+        {
+            var table = TableSchema!;
             var owner = table.ObjectSchema.Name;
             var column = table.FindByPropertyName(property.Name)?.ColumnName
                 ?? throw new InvalidQueryException(
@@ -312,16 +349,12 @@ namespace TFM.Nucleus.Data.Queries
                 ParentKeyColumn = column,
             };
             AddChildQuery(reference, targetTable.FindByPropertyName(nameof(ICoreObject.ID))?.ColumnName ?? nameof(ICoreObject.ID));
-            return true;
+            return reference;
         }
 
-        /// <inheritdoc cref="ISelectQuery.IncludeLinkedCollection"/>
-        public bool IncludeLinkedCollection(string propertyName)
+        private SelectQuery AddLinkedCollectionQuery(IPropertySchema property)
         {
-            if (LinkedQueries.Any(q => q.LinkedCollectionProperty == propertyName))
-                return true;
-            if (TableSchema is not { } table || table.ObjectSchema.LinkedCollectionProperties.FirstOrDefault(p => p.Name == propertyName) is not { } property)
-                return false;
+            var table = TableSchema!;
             var owner = table.ObjectSchema.Name;
             var key = table.ObjectSchema.GetLinkedCollectionKey(property);
             var membersTable = _resolveTable?.Invoke(property.LinkedType!)
@@ -330,7 +363,7 @@ namespace TFM.Nucleus.Data.Queries
                     "Read the collection on its own, which loads it from its own provider.");
             var members = new SelectQuery(Renderer, membersTable, _resolveTable) { LinkedCollectionProperty = property.Name };
             AddChildQuery(members, membersTable.FindByPropertyName(key.Name)?.ColumnName ?? key.Name);
-            return true;
+            return members;
         }
     }
 }

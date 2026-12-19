@@ -212,7 +212,7 @@ store takes. Do not cast it to `ObjectDataManager`. Every call on it:
 
 | Member | Does |
 |---|---|
-| `Get<T>()` | The LINQ adaptor: `Where`, `Exclude`, `Include`, `FindAsync(id, token)`, `ToListAsync`, `ToPagedResultAsync(skip, take, token)` and the other async operators. |
+| `Get<T>()` | The LINQ adaptor: `Where`, `Exclude`, `Include` and `ThenInclude`, `FindAsync(id, token)`, `ToListAsync`, `ToPagedResultAsync(skip, take, token)` and the other async operators. |
 | `Rows<T>(predicate)` | Rows of values rather than entities. See [Row reads](querying.md#row-reads). |
 | `SaveAsync(obj, token)` | Saves the object with its child collections and forceSave links. |
 | `SaveAsync(objs, token)` | Saves a batch of one type in one transaction. A batch of mixed types (`IEnumerable<ICoreObject?>`) is saved in one transaction per provider. A batch too large for ordinary statements goes to the provider's bulk engine by itself. |

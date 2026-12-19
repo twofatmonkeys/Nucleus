@@ -3,6 +3,24 @@
 What changed in behaviour, newest first, one section per piece of work. When upgrading, read down
 from the top until you reach a section you have already taken.
 
+## Nested includes
+
+- **`ThenInclude`**, new, goes on from an `Include` to what the included rows hold: a lazy
+  collection, a linked collection or a reference, at any depth, in the same round trip, as in
+  `.Include(t => t.Residents).ThenInclude(r => r.Keeper)`. See
+  [Nested includes](relationships.md#nested-includes).
+- **`LoadOptions.Include` takes dotted paths** (`"Residents.Keeper"`); a path includes every step
+  along it. A name with no dot is read as before.
+- **`Include` has typed overloads**, for `NucleusChildCollection<,>`, `NucleusLinkedCollection<,>`
+  and a reference, on `IObjectDataAdaptor<T>` and after a `Where`. Code compiled now binds to
+  them, and they return `IIncludableQueryable<T, TIncluded>`, which is the query (`Where`, another
+  `Include` and the async operators work on it as before) with `ThenInclude` added. The untyped
+  overloads stay, so code compiled against them still runs.
+- **`ISelectQuery.IncludePath`** is new, with a default body that throws, so another
+  implementation still compiles; a single step still goes through the three methods it had.
+- **What to change:** nothing. A read that loaded what included rows hold by hand, or lazily per
+  row, can include it.
+
 ## A list read is one round trip
 
 - **`ToListAsync` and `ToArrayAsync` on a Nucleus query read in one round trip**: the rows, their

@@ -134,6 +134,41 @@ namespace TFM.Nucleus.Data
         public IQueryable<TICoreObject> Include(System.Linq.Expressions.Expression<Func<TICoreObject, TFM.Nucleus.Abstractions.Interfaces.INucleusLinkedCollection>> collection) =>
             throw new NotSupportedException($"{GetType().Name} cannot include linked collections.");
 
+        // The typed forms of the three above. A call compiled now binds to these, because the
+        // selector's own type is an exact match; the three above stay for code compiled against
+        // them. Each returns a query that ThenInclude can go on from.
+
+        /// <summary>
+        /// The same query with a child collection loaded with its rows, as in
+        /// <c>.Include(m =&gt; m.Naps)</c>, which <c>ThenInclude</c> can go on from to what the
+        /// children hold.
+        /// </summary>
+        public IIncludableQueryable<TICoreObject, TChild> Include<TChild, TParent>(
+            System.Linq.Expressions.Expression<Func<TICoreObject, NucleusChildCollection<TChild, TParent>>> collection)
+            where TChild : ICoreChildObject<TChild, TParent>, new()
+            where TParent : ICoreObject<TParent>, new() =>
+            throw new NotSupportedException($"{GetType().Name} cannot include child collections.");
+
+        /// <summary>
+        /// The same query with a linked collection's members loaded with its rows, as in
+        /// <c>.Include(t =&gt; t.Monkeys)</c>, which <c>ThenInclude</c> can go on from to what the
+        /// members hold.
+        /// </summary>
+        public IIncludableQueryable<TICoreObject, TMany> Include<TMany, TOne>(
+            System.Linq.Expressions.Expression<Func<TICoreObject, NucleusLinkedCollection<TMany, TOne>>> collection)
+            where TMany : ICoreObject<TMany>, new()
+            where TOne : ICoreObject<TOne>, new() =>
+            throw new NotSupportedException($"{GetType().Name} cannot include linked collections.");
+
+        /// <summary>
+        /// The same query with the entities a <c>[LinkedObject]</c> property refers to loaded with
+        /// its rows, as in <c>.Include(m =&gt; m.Keeper)</c>, which <c>ThenInclude</c> can go on
+        /// from to what those entities hold.
+        /// </summary>
+        public IIncludableQueryable<TICoreObject, TRef> Include<TRef>(System.Linq.Expressions.Expression<Func<TICoreObject, TRef?>> reference)
+            where TRef : class, ICoreObject =>
+            throw new NotSupportedException($"{GetType().Name} cannot include linked objects.");
+
         /// <summary>
         /// The same query also returning the rows of a soft-deletable type that are marked
         /// deleted, and those of its child collections.

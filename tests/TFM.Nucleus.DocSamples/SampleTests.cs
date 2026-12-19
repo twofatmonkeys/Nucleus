@@ -66,6 +66,7 @@ namespace PortlyPrimate
             var brenda = await Samples.LazyAndLinkedAsync(Ct);
             Assert.True(await Samples.LoadOptionsAsync(brenda.ID, Ct) >= 3);
             Assert.Equal(2, await Samples.ChildQueryAsync(brenda, Ct));
+            Assert.Equal(1, await Samples.NestedIncludeAsync(Ct));
             Assert.Equal(0, await Samples.RemoveChildAsync(brenda, Ct));
             var reloaded = await sanctuary.Data.LoadByIDAsync<Resident>(brenda.ID, new LoadOptions { Include = [nameof(Resident.Naps)] }, Ct);
             Assert.Empty(reloaded!.Naps);

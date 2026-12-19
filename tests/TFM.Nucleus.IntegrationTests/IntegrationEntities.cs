@@ -646,4 +646,67 @@ namespace TFM.Nucleus.IntegrationTests
         [DatabaseColumn]
         public IntKeyMentor? Mentor { get => GetValue<IntKeyMentor>(); set => SetValue(value); }
     }
+
+    // ---- Nested includes: a batch's payments (a linked collection), each with a method (a
+    // ---- reference whose bank is a reference) and lazy attempts (children with a bank).
+
+    /// <summary>The one of a linked collection of payments, which nested includes read through.</summary>
+    [Deletable]
+    public class IntNestBatch : CoreObject<IntNestBatch>
+    {
+        [DatabaseColumn]
+        public string? Name { get => GetValue<string>(); set => SetValue(value); }
+
+        [LinkedBy(nameof(IntNestPayment.BatchId))]
+        public NucleusLinkedCollection<IntNestPayment, IntNestBatch> Payments => GetLinkedCollection<IntNestPayment, IntNestBatch>();
+    }
+
+    /// <summary>A member of a batch, with a reference and a lazy collection of its own.</summary>
+    [Deletable]
+    public class IntNestPayment : CoreObject<IntNestPayment>
+    {
+        [DatabaseColumn]
+        public string? Code { get => GetValue<string>(); set => SetValue(value); }
+
+        [DatabaseColumn(Indexed = true)]
+        public Guid BatchId { get => GetValue<Guid>(); set => SetValue(value); }
+
+        [LinkedObject]
+        [DatabaseColumn]
+        public IntNestMethod? Method { get => GetValue<IntNestMethod>(); set => SetValue(value); }
+
+        [RetrieveOnDemand]
+        public NucleusChildCollection<IntNestAttempt, IntNestPayment> Attempts => GetChildCollection<IntNestAttempt, IntNestPayment>();
+    }
+
+    /// <summary>A payment's lazy child, with a reference of its own.</summary>
+    public class IntNestAttempt : CoreChildObject<IntNestAttempt, IntNestPayment>
+    {
+        [DatabaseColumn]
+        public int Sequence { get => GetValue<int>(); set => SetValue(value); }
+
+        [LinkedObject]
+        [DatabaseColumn]
+        public IntNestBank? Bank { get => GetValue<IntNestBank>(); set => SetValue(value); }
+    }
+
+    /// <summary>What a payment refers to, which refers on to a bank.</summary>
+    [Deletable]
+    public class IntNestMethod : CoreObject<IntNestMethod>
+    {
+        [DatabaseColumn]
+        public string? Name { get => GetValue<string>(); set => SetValue(value); }
+
+        [LinkedObject]
+        [DatabaseColumn]
+        public IntNestBank? Bank { get => GetValue<IntNestBank>(); set => SetValue(value); }
+    }
+
+    /// <summary>The end of every path: referred to by methods and by attempts.</summary>
+    [Deletable]
+    public class IntNestBank : CoreObject<IntNestBank>
+    {
+        [DatabaseColumn]
+        public string? Name { get => GetValue<string>(); set => SetValue(value); }
+    }
 }

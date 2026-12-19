@@ -124,6 +124,9 @@ namespace TFM.Nucleus.IntegrationTests.Sqlite
     public sealed class SqliteLinkedCollectionIntegrationTests(SqliteFixture fixture) : LinkedCollectionIntegrationTests(fixture);
 
     [Collection(SqliteCollection.Name)]
+    public sealed class SqliteNestedIncludeIntegrationTests(SqliteFixture fixture) : NestedIncludeIntegrationTests(fixture);
+
+    [Collection(SqliteCollection.Name)]
     public sealed class SqliteLoadHookIntegrationTests(SqliteFixture fixture) : LoadHookIntegrationTests(fixture);
 
     [Collection(SqliteCollection.Name)]

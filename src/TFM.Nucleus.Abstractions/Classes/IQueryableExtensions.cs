@@ -72,6 +72,47 @@ namespace TFM.Nucleus.Data
                 : throw new InvalidOperationException(
                     $"Include applies to Nucleus queries only; this source is a {source.GetType().Name}.");
 
+        // The typed forms of the three above, as on IObjectDataAdaptor: a call compiled now binds
+        // to these, and ThenInclude goes on from what they return.
+
+        /// <summary>
+        /// Loads a child collection with a Nucleus query's rows after a <c>Where</c>, as
+        /// <see cref="IObjectDataAdaptor{TICoreObject}.Include{TChild, TParent}(Expression{Func{TICoreObject, NucleusChildCollection{TChild, TParent}}})"/> does.
+        /// </summary>
+        public static IIncludableQueryable<TSource, TChild> Include<TSource, TChild, TParent>(this IQueryable<TSource> source,
+            Expression<Func<TSource, NucleusChildCollection<TChild, TParent>>> collection)
+            where TSource : ICoreObject<TSource>, new()
+            where TChild : ICoreChildObject<TChild, TParent>, new()
+            where TParent : ICoreObject<TParent>, new() =>
+            Adaptor(source).Include(collection);
+
+        /// <summary>
+        /// Loads a linked collection's members with a Nucleus query's rows after a <c>Where</c>, as
+        /// <see cref="IObjectDataAdaptor{TICoreObject}.Include{TMany, TOne}(Expression{Func{TICoreObject, NucleusLinkedCollection{TMany, TOne}}})"/> does.
+        /// </summary>
+        public static IIncludableQueryable<TSource, TMany> Include<TSource, TMany, TOne>(this IQueryable<TSource> source,
+            Expression<Func<TSource, NucleusLinkedCollection<TMany, TOne>>> collection)
+            where TSource : ICoreObject<TSource>, new()
+            where TMany : ICoreObject<TMany>, new()
+            where TOne : ICoreObject<TOne>, new() =>
+            Adaptor(source).Include(collection);
+
+        /// <summary>
+        /// Loads what a <c>[LinkedObject]</c> property refers to with a Nucleus query's rows after a
+        /// <c>Where</c>, as <see cref="IObjectDataAdaptor{TICoreObject}.Include{TRef}(Expression{Func{TICoreObject, TRef}})"/> does.
+        /// </summary>
+        public static IIncludableQueryable<TSource, TRef> Include<TSource, TRef>(this IQueryable<TSource> source,
+            Expression<Func<TSource, TRef?>> reference)
+            where TSource : ICoreObject<TSource>, new()
+            where TRef : class, ICoreObject =>
+            Adaptor(source).Include(reference);
+
+        private static IObjectDataAdaptor<TSource> Adaptor<TSource>(IQueryable<TSource> source)
+            where TSource : ICoreObject<TSource>, new() =>
+            source as IObjectDataAdaptor<TSource>
+                ?? throw new InvalidOperationException(
+                    $"Include applies to Nucleus queries only; this source is a {source.GetType().Name}.");
+
         /// <summary>
         /// One page of a Nucleus query's rows plus the unpaged total count, in a single round trip,
         /// so <c>.Where(..).ToPagedResultAsync(0, 20)</c> works as well as on the adaptor itself.

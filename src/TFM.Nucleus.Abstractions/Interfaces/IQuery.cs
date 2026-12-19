@@ -61,6 +61,18 @@ namespace TFM.Nucleus.Data
         /// </summary>
         public bool IncludeLinkedCollection(string propertyName) =>
             throw new NotSupportedException($"{GetType().Name} cannot include linked collections.");
+
+        /// <summary>
+        /// Loads what a path of properties reaches with the rows, in the same round trip: each
+        /// step a child collection, a linked collection or a <c>[LinkedObject]</c> of the type the
+        /// step before it reaches, as in <c>Residents.Keeper</c>. Every step along the path is
+        /// included, and paths that share a step share its query. Returns false when a child
+        /// collection on the path is stored by another provider; throws, as the single steps do,
+        /// for a reference or a linked collection stored by another provider, and throws an
+        /// <see cref="ArgumentException"/> for a step that is none of the three.
+        /// </summary>
+        public bool IncludePath(string path) =>
+            throw new NotSupportedException($"{GetType().Name} cannot include a path of properties.");
     }
 
     public interface IInsertQuery : IQuery
