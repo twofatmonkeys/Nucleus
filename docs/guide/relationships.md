@@ -107,11 +107,11 @@ Nucleus does the bookkeeping from there:
   them. Unchanged loaded children are not checked again. Every save path validates: an entity's
   own `Save`, and the manager's and a context's `Save` and `SaveAsync`, for one object or a
   batch. Do not call `Validate()` before saving; the save does.
-- **Indexing.** A child's `Parent` column always has an index (`NCI_<table>_Parent`), since every
-  load of a collection and every cascaded delete filters on it. Declare no `[TableIndex]` on
-  `Parent` alone, which would duplicate it; one that leads with `Parent` and adds a column the
-  child is read by, such as `[TableIndex("ByParent", nameof(Parent), nameof(Sequence))]`, still
-  helps an ordered read.
+- **Indexing.** A child's `Parent` column is always indexed, since every load of a collection
+  and every cascaded delete filters on it. It gets an index of its own (`NCI_<table>_Parent`)
+  unless a `[TableIndex]` leads with `Parent`, such as
+  `[TableIndex("ByParent", nameof(Parent), nameof(Sequence))]`, which serves those lookups and an
+  ordered read of the children too.
 - **Deleting.** Declared, and cascaded at every depth (below).
 - **Ownership.** A child belongs to one parent: adding it to a second throws
   `ParentObjectAlreadyBound`. A child removed and added back to the same collection before the
@@ -467,7 +467,9 @@ public class Troop : CoreObject<Troop>
 }
 ```
 
-The key is a stored, indexed `Guid`, `Guid?`, or a `[LinkedObject]` typed as the one. With a
+The key is a stored, indexed `Guid`, `Guid?`, or a `[LinkedObject]` typed as the one. It is
+indexed by `[DatabaseColumn(Indexed = true)]`, by `Unique`, or by being the first key of a
+`[TableIndex]` on the many type that is not unique over several keys. With a
 `[LinkedObject]` key, loaded members hold the one itself, so reading it runs no query.
 
 Because the many type declares its key, its table, its queries (`r => r.TroopId == id`) and its
@@ -502,8 +504,8 @@ naming the collection and deletes nothing. Delete the members, or point them els
 **Refused when the schema is built:**
 
 - a collection without `[LinkedBy]`;
-- a key the many type does not have, that is not a stored column, that is not indexed, or that is
-  not a `Guid`, `Guid?` or `[LinkedObject]` of the one;
+- a key the many type does not have, that is not a stored column, that is not indexed (see
+  above), or that is not a `Guid`, `Guid?` or `[LinkedObject]` of the one;
 - two collections on one type with the same key;
 - a many type that is a child type;
 - a one that is a child type or `[Cacheable]`;
