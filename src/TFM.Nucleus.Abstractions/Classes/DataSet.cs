@@ -6,7 +6,16 @@ namespace TFM.Nucleus
 {
     public class DataSet : IDisposable
     {
-        private object?[][][] _primaryArray = new object?[10000][][];
+        /// <summary>
+        /// Rows are kept in chunks of at most <see cref="ChunkSize"/>, so no array of rows reaches
+        /// the large object heap. A chunk starts at <see cref="FirstChunkSize"/> rows and doubles
+        /// as rows arrive. It once allocated a 10,000-chunk index and a 10,000-row chunk up front,
+        /// and the chunk again at the first row, about 240 KB for every result set however few
+        /// rows it held.
+        /// </summary>
+        private const int ChunkSize = 10000;
+        private const int FirstChunkSize = 16;
+        private object?[][][] _chunks = new object?[1][][];
         private int _nextRow = 0;
         private bool _disposedValue;
 
@@ -22,26 +31,21 @@ namespace TFM.Nucleus
         public readonly IDataTableSchema? DataTableSchema = null;
 
 
-        private ref object?[] ArrayRef(int i)
-        {
-            var (left, right) = ArrayIndex(i);
-            return ref _primaryArray[left][right];
-        }
         private ref object?[] CheckedArrayRef(int i)
         {
             // Row RowCount is one past the last: it used to pass and hand back an empty slot, so the
             // caller failed later with a NullReferenceException instead of here.
             if (i < 0 || i >= RowCount)
                 throw new IndexOutOfRangeException($"Row {i} is outside the {RowCount} rows of the data set.");
-            var (left, right) = ArrayIndex(i);
-            return ref _primaryArray[left][right];
+            var (chunk, index) = ArrayIndex(i);
+            return ref _chunks[chunk][index];
         }
         private object?[] ArrayAt(int i)
         {
-            var (left, right) = ArrayIndex(i);
-            return _primaryArray[left][right];
+            var (chunk, index) = ArrayIndex(i);
+            return _chunks[chunk][index];
         }
-        private (int left, int right) ArrayIndex(int i) => i.DivRem(10000);
+        private static (int chunk, int index) ArrayIndex(int i) => i.DivRem(ChunkSize);
 
         public int RowCount => _nextRow;
         public bool HasData => RowCount > 0;
@@ -57,23 +61,30 @@ namespace TFM.Nucleus
 
         public ref object?[] GetNewRow()
         {
-            var (left, right) = ArrayIndex(_nextRow);
-            _ = right > 0 ? _nextRow++ : NewArray(left);
-            _primaryArray[left][right] = new object?[ColumnCount];
-            return ref _primaryArray[left][right];
+            ref object?[] row = ref NextSlot();
+            row = new object?[ColumnCount];
+            return ref row;
         }
         public void FillNext(object?[] objs)
         {
             if (objs == null || objs.Length != ColumnCount)
                 throw new ArgumentException($"Object array length should equal {ColumnCount}");
-            var (left, right) = ArrayIndex(_nextRow);
-            _ = right > 0 ? _nextRow++ : NewArray(left);
-            _primaryArray[left][right] = objs;
+            NextSlot() = objs;
         }
-        private int NewArray(int i)
+
+        /// <summary>The slot of the next row, the chunk that holds it grown or added first.</summary>
+        private ref object?[] NextSlot()
         {
-            _primaryArray[i] = new object?[10000][];
-            return _nextRow++;
+            var (chunk, index) = ArrayIndex(_nextRow);
+            if (chunk == _chunks.Length)
+                Array.Resize(ref _chunks, _chunks.Length * 2);
+            ref object?[][] rows = ref _chunks[chunk];
+            if (rows == null)
+                rows = new object?[FirstChunkSize][];
+            else if (index == rows.Length)
+                Array.Resize(ref rows, Math.Min(rows.Length * 2, ChunkSize));
+            _nextRow++;
+            return ref rows[index];
         }
 
         public static DataSet Initialize(IDataTableSchema? dataTableSchema) => new(dataTableSchema);
@@ -85,7 +96,6 @@ namespace TFM.Nucleus
             Name = name;
             ColumnNames = columns;
             ColumnCount = ColumnNames.Length;
-            _primaryArray[0] = new object?[10000][];
             DataTableSchema = dataTableSchema;
         }
 
@@ -96,18 +106,19 @@ namespace TFM.Nucleus
             Name = dataTableSchema!.TableName;
             ColumnNames = [.. dataTableSchema!.Columns.Select(x => x.PropertySchema.Name)];
             ColumnCount = ColumnNames.Length;
-            _primaryArray[0] = new object?[10000][];
             DataTableSchema = dataTableSchema;
         }
 
-        public NucleusCollection<T> BuildCollection<T>() where T : ICoreObject<T>, new()
-        {
-            if (RowCount == 0)
-                return new NucleusCollection<T>();
-            if (DataTableSchema == null)
-                throw new InvalidOperationException("DataSet does not have a DataTableSchema associated with it.");
-            return [.. BindRowsCore<T>()];
+        public NucleusCollection<T> BuildCollection<T>() where T : ICoreObject<T>, new() => NucleusCollection<T>.BuildCollection(this);
 
+        /// <summary>Row <paramref name="i"/> as an object, bound and nothing more.</summary>
+        internal T BindRow<T>(int i) where T : ICoreObject<T>, new()
+        {
+            T obj = new();
+            var values = ArrayAt(i);
+            for (var c = 0; c < ColumnCount; c++)
+                obj.BindValue(ColumnNames[c], values[c]);
+            return obj;
         }
 
         /// <summary>
@@ -121,18 +132,9 @@ namespace TFM.Nucleus
         {
             if (RowCount == 0)
                 return [];
-            var objList = new List<T>();
+            var objList = new List<T>(RowCount);
             for (int i = 0; i < RowCount; i++)
-            {
-                T obj = new();
-                var row = GetRow(i); 
-                foreach(var col in row.Values)
-                {
-                    obj.BindValue(col.ColumnName, col.Value);
-                }
-                
-                objList.Add(obj);
-            }
+                objList.Add(BindRow<T>(i));
             return objList;
         }
 
@@ -185,15 +187,14 @@ namespace TFM.Nucleus
             {
                 if (disposing)
                 {
-                    for (int i = 0; i < _primaryArray.Length; i++)
+                    for (int i = 0; i < _chunks.Length; i++)
                     {
-                        if (_primaryArray[i] == null)
+                        if (_chunks[i] == null)
                             break;
-                        for (int j = 0; j < _primaryArray[i].Length; j++)
-                            _primaryArray[i][j] = null!;
-                        _primaryArray[i] = null!;
+                        Array.Clear(_chunks[i]);
+                        _chunks[i] = null!;
                     }
-                    _primaryArray = null!;
+                    _chunks = null!;
                     _nextRow = 0;
                 }
                 _disposedValue = true;

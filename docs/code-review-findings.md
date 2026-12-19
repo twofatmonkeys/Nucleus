@@ -575,6 +575,19 @@ is `LoadCoreAsync`: the same cache answer, shape, loaders and retry policy as be
 queries first, and the guide now says so. Cover: `SqlServer\ListReadRoundTripTests`, which counts
 the commands of a list, an array, a type with children and a stream.
 
+Moving `ToListAsync` onto the batch showed what every batched read already paid. A `DataSet`
+allocated a 10,000-entry chunk index and a 10,000-row chunk when it was made, and the chunk again
+at its first row: about 240 KB for every result set, a linked query's included, however few rows
+it held. `BuildCollection` bound each row through a `DataSetValue[]` and copied the bound list
+into the collection through its `Add`, which raised `CollectionChanged` per row. The read suites
+failed their gate on the switch (SQLite, net10: 20 reads of ten children 0.88 MB to 5.74 MB). A
+chunk now starts at 16 rows and doubles to 10,000, and rows bind straight from their values into
+the collection. Against the baselines (SQLite, net10), reads by ID x50 went from 12.98 MB to
+0.96 MB, 20 first reads of a lazy collection from 5.52 MB to 0.65 MB, a synchronous read of 1,000
+rows down 20% and a page down 14%; `ToListAsync` of 1,000 rows is 3% over the stream it was
+(2.17 MB to 2.09 MB), and of 100 parents with their children 5%, the rows' values held before
+they bind. Cover: `DataSetTests.GetNewRow_AcrossSeveralChunks_KeepsEveryRow`.
+
 ### The audit trail of the library Nucleus grew out of was never restored (December 2026)
 
 The library Nucleus grew out of kept a persisted log of every create, update and delete, each
