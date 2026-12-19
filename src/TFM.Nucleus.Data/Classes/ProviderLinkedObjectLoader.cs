@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using TFM.Nucleus.Abstractions.Interfaces;
@@ -12,9 +13,51 @@ namespace TFM.Nucleus.Data
     /// it does not store fails with the provider's own message. The reads run on a context of
     /// their own, since the context that loaded the object may be gone by the time they happen.
     /// </summary>
-    internal sealed class ProviderLinkedObjectLoader(IDataProvider provider) : ILinkedObjectLoader
+    internal sealed class ProviderLinkedObjectLoader(IDataProvider provider, LinkReadGuard? linkReads = null) : ILinkedObjectLoader, ILinkReadGuarded
     {
         private readonly IDataProvider _provider = provider ?? throw new ArgumentNullException(nameof(provider));
+
+        /// <summary>The manager's policy for a context the manager handed out, else the provider's own.</summary>
+        public LinkReadGuard? LinkReads { get; } = linkReads ?? (provider as Providers.RelationalDataProvider)?.LinkReads;
+
+        public IReadOnlyDictionary<Guid, ICoreObject> LoadLinkedObjects(Type type, IReadOnlyCollection<Guid> ids)
+        {
+            ArgumentNullException.ThrowIfNull(type);
+            ArgumentNullException.ThrowIfNull(ids);
+            var keys = Keys(ids);
+            if (keys.Count == 0)
+                return new Dictionary<Guid, ICoreObject>();
+            var rows = KeyedRowLoader.Rows(_provider, type, nameof(ICoreObject.ID), keys, this);
+            KeyedRowLoader.Complete(rows, this);
+            return ById(rows);
+        }
+
+        public async Task<IReadOnlyDictionary<Guid, ICoreObject>> LoadLinkedObjectsAsync(Type type, IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken = default)
+        {
+            ArgumentNullException.ThrowIfNull(type);
+            ArgumentNullException.ThrowIfNull(ids);
+            var keys = Keys(ids);
+            if (keys.Count == 0)
+                return new Dictionary<Guid, ICoreObject>();
+            var rows = await KeyedRowLoader.RowsAsync(_provider, type, nameof(ICoreObject.ID), keys, this, cancellationToken).ConfigureAwait(false);
+            KeyedRowLoader.Complete(rows, this);
+            return ById(rows);
+        }
+
+        private static List<Guid> Keys(IReadOnlyCollection<Guid> ids)
+        {
+            var keys = new HashSet<Guid>(ids);
+            keys.Remove(Guid.Empty);
+            return [.. keys];
+        }
+
+        private static Dictionary<Guid, ICoreObject> ById(List<ICoreObject> rows)
+        {
+            var found = new Dictionary<Guid, ICoreObject>(rows.Count);
+            foreach (var row in rows)
+                found[row.ID] = row;
+            return found;
+        }
 
         public ICoreObject? LoadLinkedObject(Type type, Guid id)
         {

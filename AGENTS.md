@@ -322,7 +322,15 @@ binds every loaded object of a type with linked objects, or of a child type, to 
 for the stack that loaded it: the manager itself (`LoadByID` for the type, routed and cached), or a
 data context's `ProviderLinkedObjectLoader` (Data, its own provider on a context of its own). The
 first read of the property (`CoreObject.GetValue`, off the common path) loads the entity through it
-under a lock and keeps it as the stored value, so the object is not dirty. Nothing else may read a
+under a lock and keeps it as the stored value, so the object is not dirty. A load of several rows
+(`ChildGraphBinder.BuildCollection`, and `KeyedRowLoader.Complete` for rows read later) binds them
+to a `LinkLoadBatch` over the stack's loader instead, asked of the schema first: the first read of a
+reference on any row reads it for every row of the type in the load that holds it unread, in one
+`ILinkedObjectLoader.LoadLinkedObjects` call, and each row takes its entity from the batch on its
+own read, so rows share an instance and the batch never locks another row. `LinkReadGuard` applies
+`NucleusOptions.LazyLinkReads` there (the manager's, handed to the contexts it creates through
+`IContextObserver.LinkReads`, else the provider's, `Warn`). `CoreObject.GetLinkedID` reads the held
+ID without loading, and `LoadLinkAsync` loads on the asynchronous path. Nothing else may read a
 link through its property: `SaveGraph` and `GetLinkedObjects` read it as held
 (`GetPropertyValue`), because a link never read has no changes and reading it would load it. An
 included reference (`IncludeLinkedObject`) is a linked query like a child query, marked

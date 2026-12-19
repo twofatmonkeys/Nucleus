@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -19,6 +20,36 @@ namespace TFM.Nucleus.Abstractions.Interfaces
         /// synchronous path; null when no such row exists (or it is soft deleted).
         /// </summary>
         ICoreObject? LoadLinkedObject(Type type, Guid id);
+
+        /// <summary>
+        /// The entity <paramref name="holder"/>'s <paramref name="link"/> refers to, read the first
+        /// time the property is read on the synchronous path. Knowing which object and property
+        /// asks lets a loader bound to the rows of one load read the property for every row of it
+        /// at once; the default reads the one entity.
+        /// </summary>
+        ICoreObject? LoadLinkedObject(ICoreObject holder, IPropertySchema link, Guid id) => LoadLinkedObject(link.Type, id);
+
+        /// <inheritdoc cref="LoadLinkedObject(ICoreObject, IPropertySchema, Guid)"/>
+        async Task<ICoreObject?> LoadLinkedObjectAsync(ICoreObject holder, IPropertySchema link, Guid id, CancellationToken cancellationToken = default) =>
+            (await LoadLinkedObjectsAsync(link.Type, [id], cancellationToken).ConfigureAwait(false)).TryGetValue(id, out var entity) ? entity : null;
+
+        /// <summary>
+        /// The stored <paramref name="type"/> entities with the given IDs, by ID, read together on
+        /// the synchronous path. An ID with no live row is left out. The default reads them one at a
+        /// time.
+        /// </summary>
+        IReadOnlyDictionary<Guid, ICoreObject> LoadLinkedObjects(Type type, IReadOnlyCollection<Guid> ids)
+        {
+            var found = new Dictionary<Guid, ICoreObject>();
+            foreach (var id in ids)
+                if (!found.ContainsKey(id) && LoadLinkedObject(type, id) is { } entity)
+                    found[id] = entity;
+            return found;
+        }
+
+        /// <inheritdoc cref="LoadLinkedObjects"/>
+        Task<IReadOnlyDictionary<Guid, ICoreObject>> LoadLinkedObjectsAsync(Type type, IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken = default) =>
+            Task.FromResult(LoadLinkedObjects(type, ids));
 
         /// <summary>
         /// Loads a linked collection's stored members on the synchronous path and attaches them;

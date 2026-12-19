@@ -331,6 +331,12 @@ The first read of the property loads the entity, once, however many threads read
 keeps it. The next read runs no query, and the object is not made dirty. A row that no longer
 exists reads as `null`.
 
+On a row of a load of several rows, that first read loads the reference for every row of the load
+that holds one, in one query, and rows that hold the same ID share one instance, as an included
+reference does. A listing of 500 rows that reads the reference without including it costs one
+query more than with `Include`, not 500. The rows of the load, their children and what they
+included all count as the load's rows. A stream's rows are read one at a time and load their own.
+
 The column has a foreign key (see [Foreign keys](schema.md#foreign-keys)), so the referenced entity
 cannot be deleted while a live row points at it, and a save of a reference to an entity that was
 never saved fails unless the link is `forceSave`. A reference that is meant to outlive its row
@@ -356,6 +362,57 @@ public class Keeper : CoreObject<Keeper>
     [DatabaseColumn(Unique = true)]
     public string? Email { get => GetValue<string>(); set => SetValue(value); }
 }
+```
+
+### Reading what a reference holds
+
+A reference's ID, and its entity on the asynchronous path, have reads of their own:
+
+<!-- sample: linked-object-reads -->
+```csharp
+// The keeper's ID as the resident holds it: no query, whether or not the load included
+// the keeper. ToString, Validate and code that matches rows by keeper read it this way.
+Guid? keeperId = loaded.GetLinkedID(r => r.Keeper);
+
+// The keeper on the asynchronous path, kept on the resident: reading Keeper after it runs no query.
+var keeper = await loaded.LoadLinkAsync(r => r.Keeper, ct);
+
+// The keepers of rows already in hand, in one query. A listing includes them instead.
+var troop = await data.Get<Resident>().Where(r => r.TroopId == loaded.TroopId).ToListAsync(ct);
+await troop.LoadLinkAsync(r => r.Keeper, ct);
+```
+
+- `GetLinkedID` reads the ID as the object holds it and never loads the entity. It is what
+  `ToString()`, `Validate()`, a mapping to a DTO's `KeeperId` and code that groups or matches rows by
+  the reference read. A change not yet saved reads as the property does. A child's `Parent` reads
+  the same way. A query needs none of it: `r => r.Keeper!.ID == id` is translated to the column.
+- `LoadLinkAsync` loads the entity on the asynchronous path and keeps it, so the property's next read
+  runs no query. On one row of a load it reads every row's reference, as the property's first read
+  does. Over a list, it reads the references of every object in it in one query.
+- Neither is a reason to keep a raw `Guid` property beside a reference, or in place of one.
+
+### When a reference is read without Include
+
+`NucleusOptions.LazyLinkReads` says what happens when a reference a load did not include is first
+read, on the synchronous path, on a load of several rows that hold it:
+
+- `Warn`, the default, reads it for the rows as described above and logs a warning once per type
+  and property, naming the `Include` to add.
+- `Allow` reads it and says nothing.
+- `Throw` refuses the read with a `LinkNotIncludedException`, so a listing that is missing an
+  `Include` fails its test.
+
+A reference to a `[Cacheable]` type, which is read from the cache, a child's `Parent`, a load of one
+row and `LoadLinkAsync` are never reported. A data context a provider hands out itself warns.
+
+<!-- sample: lazy-link-reads -->
+```csharp
+// In a test host: a listing that reads a reference it did not include fails the test.
+services.AddNucleus(options =>
+{
+    options.ReadOnlySchema = false;
+    options.LazyLinkReads = LazyLinkReadPolicy.Throw;
+});
 ```
 
 ### Including a reference
