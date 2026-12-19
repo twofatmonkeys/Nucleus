@@ -62,7 +62,7 @@ namespace TFM.Nucleus.Data
             _included = includedCollections;
         }
 
-        private ObjectDataAdaptor(ObjectDataManager odm, Expression? expression, IReadOnlyCollection<string> excludedCollections,
+        private protected ObjectDataAdaptor(ObjectDataManager odm, Expression? expression, IReadOnlyCollection<string> excludedCollections,
             IReadOnlyCollection<string> includedCollections, bool includeDeleted) : this(odm, expression, excludedCollections, includedCollections)
         {
             _includeDeleted = includeDeleted;
@@ -113,6 +113,36 @@ namespace TFM.Nucleus.Data
 
         private ObjectDataAdaptor<T> Including(string name) =>
             new(_odm, QueryExpression, _excluded, [.. _included.Append(name).Distinct(StringComparer.Ordinal)], _includeDeleted);
+
+        /// <inheritdoc cref="IObjectDataAdaptor{TICoreObject}.Include{TChild, TParent}(Expression{Func{TICoreObject, NucleusChildCollection{TChild, TParent}}})"/>
+        public IIncludableQueryable<T, TChild> Include<TChild, TParent>(Expression<Func<T, NucleusChildCollection<TChild, TParent>>> collection)
+            where TChild : ICoreChildObject<TChild, TParent>, new()
+            where TParent : ICoreObject<TParent>, new() =>
+            IncludingPath<TChild>(IncludeStep(collection));
+
+        /// <inheritdoc cref="IObjectDataAdaptor{TICoreObject}.Include{TMany, TOne}(Expression{Func{TICoreObject, NucleusLinkedCollection{TMany, TOne}}})"/>
+        public IIncludableQueryable<T, TMany> Include<TMany, TOne>(Expression<Func<T, NucleusLinkedCollection<TMany, TOne>>> collection)
+            where TMany : ICoreObject<TMany>, new()
+            where TOne : ICoreObject<TOne>, new() =>
+            IncludingPath<TMany>(IncludeStep(collection));
+
+        /// <inheritdoc cref="IObjectDataAdaptor{TICoreObject}.Include{TRef}(Expression{Func{TICoreObject, TRef}})"/>
+        public IIncludableQueryable<T, TRef> Include<TRef>(Expression<Func<T, TRef?>> reference)
+            where TRef : class, ICoreObject =>
+            IncludingPath<TRef>(IncludeStep(reference));
+
+        /// <summary>
+        /// The same query also including <paramref name="path"/>, which a <c>ThenInclude</c> on the
+        /// result goes on from. The path is checked when the query runs, as a name is.
+        /// </summary>
+        private protected IIncludableQueryable<T, TIncluded> IncludingPath<TIncluded>(string path) where TIncluded : ICoreObject =>
+            new IncludingAdaptor<T, TIncluded>(_odm, QueryExpression, _excluded,
+                [.. _included.Append(path).Distinct(StringComparer.Ordinal)], _includeDeleted, path);
+
+        /// <summary>The property an include selector reads, as in <c>x =&gt; x.Keeper</c>.</summary>
+        private protected static string IncludeStep(LambdaExpression selector) =>
+            ChildCollectionSelector.MemberName(selector,
+                $"An include selector must read one child collection, linked collection or [LinkedObject] property of {selector.Parameters[0].Type.Name}, as in x => x.Items");
 
         #region IAsyncQueryProvider
 

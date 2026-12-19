@@ -175,6 +175,10 @@ namespace TFM.Nucleus.Tests
                 ["select.linked.paged"] = () => Select<LcCampaign>(q => { q.Skip = 10; q.Take = 5; q.WithTotalCount = true; q.IncludeLinkedCollection("Vouchers"); }),
                 ["select.linked.members.ofdelete"] = () => LinkedMembersOfDelete<LcCampaign, LcVoucher>("CampaignId",
                     q => q.Where.And(new Parameter("ID", new List<Guid> { Guid.Empty }, Operator.In))),
+                // ---- Nested includes: each step's query under the step before, by its kept keys
+                ["select.nested"] = () => Select<IpTroop>(q => q.IncludePath("Residents.Keeper")),
+                ["select.nested.shared"] = () => Select<IpTroop>(q => { q.IncludePath("Residents.Keeper"); q.IncludePath("Residents.Naps"); }),
+                ["select.nested.paged"] = () => Select<IpTroop>(q => { q.Skip = 10; q.Take = 5; q.WithTotalCount = true; q.IncludePath("Residents.Keeper"); }),
                 ["select.alltypes"] = () => Select<TestAllTypesWidget>(),
 
                 // ---- Row reads: chosen columns, ordered and paged; groups with measures

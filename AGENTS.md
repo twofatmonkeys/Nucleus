@@ -328,7 +328,12 @@ link through its property: `SaveGraph` and `GetLinkedObjects` read it as held
 included reference (`IncludeLinkedObject`) is a linked query like a child query, marked
 `LinkedObjectProperty`, whose `ParentKeyColumn` is the reference column: the renderers' parent
 subquery selects that column of exactly the parent rows returned instead of their `ID`, and the
-binder files the entities by ID and binds them into every row that holds that ID. A link may name
+binder files the entities by ID and binds them into every row that holds that ID. An include is a
+dotted path from the loaded type (`Residents.Keeper`; `ThenInclude` appends a step,
+`IncludingAdaptor`), resolved once by `IncludePaths` (Data) and applied by
+`ISelectQuery.IncludePath`, which hangs each step's linked query under the step before and reuses
+one a second path already added (`SelectQuery.Include`); the renderers and the binder were already
+recursive, so a path needs nothing of them. A link may name
 a child type. A child loaded without its parent (by a link, `LoadByID` or a query of its type)
 holds the parent's ID under `Parent`, and the first read resolves it the same way; a child loaded
 with its parent holds the parent object. `SchemaManager.BuildSchema` refuses `forceSave` on a link

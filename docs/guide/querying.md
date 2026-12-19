@@ -37,7 +37,9 @@ var names = heaviest.Select(m => m.Name).ToList();
 ## Loading with options
 
 The manager's loads take a `LoadOptions`, which says what comes with the rows: child collections
-to leave out, lazy collections and references to bring in, and whether soft-deleted rows are seen.
+to leave out, lazy collections and references to bring in (and, by a dotted path such as
+`Residents.Keeper`, what those hold; see [Nested includes](relationships.md#nested-includes)), and
+whether soft-deleted rows are seen.
 
 <!-- sample: load-options -->
 ```csharp
@@ -97,7 +99,7 @@ page of the query's order and the total count in a single round trip; the query 
 The ones that return one row or a figure read only what they need, in the database:
 `FirstAsync` and `FirstOrDefaultAsync` read one row, and `SingleAsync` and
 `SingleOrDefaultAsync` read two at most (enough to tell one from several), each with the
-query's child collections, `Exclude`, `Include` and `IncludeDeleted`. `AnyAsync` reads one ID,
+query's child collections, `Exclude`, `Include`, `ThenInclude` and `IncludeDeleted`. `AnyAsync` reads one ID,
 and `CountAsync` and `LongCountAsync` count; neither reads a child collection or builds an entity.
 With no `OrderBy`, "first" is the first matching row written. Each keeps the query's order, `Skip`
 and `Take`: `CountAsync` of `Skip(20).Take(10)` counts at most ten rows.

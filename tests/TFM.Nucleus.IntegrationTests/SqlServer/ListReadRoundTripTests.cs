@@ -52,6 +52,24 @@ namespace TFM.Nucleus.IntegrationTests.SqlServer
         }
 
         [Fact]
+        public async Task ToListAsync_WithNestedIncludes_SendsOneCommand()
+        {
+            var manager = fixture.RequireManager();
+            var name = $"rt-{Guid.NewGuid():N}";
+            using var recorder = new SqlCommandRecorder();
+
+            // Seven linked queries below the batches: payments, their methods and the methods'
+            // banks, their attempts and the attempts' banks.
+            await manager.Get<IntNestBatch>()
+                .Include(b => b.Payments).ThenInclude(p => p.Method).ThenInclude(m => m.Bank)
+                .Include(b => b.Payments).ThenInclude(p => p.Attempts).ThenInclude(a => a.Bank)
+                .Where(b => b.Name == name).ToListAsync(Ct);
+
+            var read = Assert.Single(Reads(recorder));
+            Assert.Contains("IntNestBank", read);
+        }
+
+        [Fact]
         public async Task AStream_SendsEachLinkedQueryAsACommandOfItsOwn()
         {
             await WithNoteAsync(async (manager, name) =>

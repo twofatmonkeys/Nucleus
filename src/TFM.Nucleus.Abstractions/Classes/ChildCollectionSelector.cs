@@ -30,7 +30,7 @@ namespace TFM.Nucleus
         public static string PropertyName<T>(Expression<Func<T, INucleusLinkedCollection>> selector) =>
             MemberName(selector, $"A linked collection selector must read one NucleusLinkedCollection property of {typeof(T).Name}, as in x => x.Monkeys");
 
-        private static string MemberName(LambdaExpression selector, string requirement)
+        internal static string MemberName(LambdaExpression selector, string requirement)
         {
             ArgumentNullException.ThrowIfNull(selector);
             var body = selector.Body;

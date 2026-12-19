@@ -433,6 +433,28 @@ namespace PortlyPrimate
             return longNaps.Count + total;
         }
 
+        public async Task<int> NestedIncludeAsync(CancellationToken ct)
+        {
+            #region nested-include
+            // ThenInclude goes on from an include to what the included rows hold. The troops, their
+            // residents, each resident's keeper and naps: one round trip.
+            var troops = await data.Get<Troop>()
+                .Include(t => t.Residents).ThenInclude(r => r.Keeper)
+                .Include(t => t.Residents).ThenInclude(r => r.Naps)
+                .Where(t => t.Name == "The Loungers")
+                .ToListAsync(ct);
+
+            // The same read on a manager load names each path, its steps joined by a dot.
+            var loaded = await data.LoadAsync<Troop>(t => t.Name == "The Loungers",
+                new LoadOptions { Include = ["Residents.Keeper", "Residents.Naps"] }, ct);
+            #endregion
+            var brenda = troops[0].Residents.Single(r => r.Name == "Brenda");
+            Assert.Equal("Mavis", brenda.Keeper!.Name);
+            Assert.True(brenda.Naps.IsLoaded);
+            Assert.True(loaded.First().Residents.Single(r => r.Name == "Brenda").Naps.IsLoaded);
+            return brenda.Naps.Count;
+        }
+
         public async Task<int> RemoveChildAsync(Resident resident, CancellationToken ct)
         {
             #region remove-child
