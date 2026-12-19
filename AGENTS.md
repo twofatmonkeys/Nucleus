@@ -10,7 +10,7 @@ release together.
 | Package | Source | Role |
 |---|---|---|
 | `TFM.Nucleus.Abstractions` | `src\TFM.Nucleus.Abstractions` | Contracts and the neutral query interfaces. Zero SQL. |
-| `TFM.Nucleus` | `src\TFM.Nucleus` | Entity core: `CoreObject`, schema reflection, change tracking. |
+| `TFM.Nucleus` | `src\TFM.Nucleus` | Entity core: `CoreObject`, schema reflection, change tracking. Carries the modelling analyzer (`analyzers\TFM.Nucleus.Analyzers`). |
 | `TFM.Nucleus.Data` | `src\TFM.Nucleus.Data` | Provider-neutral data layer, the shared query and schema model, and the provider SDK. Zero SQL. |
 | `TFM.Nucleus.Data.SQL` | `src\TFM.Nucleus.Data.SQL` | SQL Server provider. |
 | `TFM.Nucleus.Data.PostgreSQL` | `src\TFM.Nucleus.Data.PostgreSQL` | PostgreSQL provider (PostgreSQL 16 or later, over Npgsql). |
@@ -589,11 +589,20 @@ run them.
 
 ## Deviations from the scaffold
 
-Two. The tests use **xunit.v3 2.0.0**, not the scaffold's xunit 2.9.3, because they were written
+Three. The tests use **xunit.v3 2.0.0**, not the scaffold's xunit 2.9.3, because they were written
 against v3 (recorded in `tests\Directory.Build.props`). And there is a test project that matches
 no shipping project: `tests\TFM.Nucleus.DocSamples` holds the documentation's examples as code and
 the tests that run them. Everything else follows the scaffold, and every test project
 multi-targets `net8.0;net10.0` like the shipping packages.
+
+The third is `analyzers\`, a folder the scaffold does not have, for `TFM.Nucleus.Analyzers`: a
+Roslyn analyzer targets netstandard2.0, whatever the packages target, and it is not a package of
+its own, so it cannot sit under `src\`, whose props make every project a net8.0/net10.0 package
+compared with a released baseline. `analyzers\Directory.Build.props` chains to the root props and
+sets the framework and analyzer settings; `TFM.Nucleus.csproj` carries the one line that builds it
+and the one item that packs it into `analyzers/dotnet/cs`, the only packing a csproj here does.
+Its tests are `tests\TFM.Nucleus.Analyzers.Tests`, which compile sample code against the real
+`TFM.Nucleus` with a harness of their own rather than the Roslyn testing packages.
 
 `TFM.Nucleus.DocSamples` is referenced by no other test project, deliberately: entity types are
 found by scanning the loaded assemblies, so its sample entities would join the schema of every
@@ -611,34 +620,13 @@ suppressed, so a nullable warning or an analyzer warning in new code fails CI.
 
 ## Modelling rules for consumers
 
-- Rows owned by one parent are a `NucleusChildCollection<TChild, TParent>` on the parent and a
-  `CoreChildObject<TChild, TParent>` child. Never model them as a root entity with a parent ID
-  column plus a private `List<T>`, and never write `Attach*`, `Remove*Line`,
-  `AcknowledgeRemovals` or removal tracking in an entity or store. Those are antipatterns here.
-- Save the root; the graph follows, and the root's `Validate()` runs the children's. Do not loop
-  over children calling `SaveAsync`, do not restate a child's rules on the parent, and do not look for a
-  bulk save: there is one save, and an oversized batch goes to the bulk engine by itself.
-- Deletes are declared with `[Deletable]` on the child type, on the collection property or on an
-  owner. The child type's `[Deletable(false)]` wins, and a conflict is a startup error. Removing a
-  stored child from an undeclared collection throws. Delete the root, or `DeleteWhere` on the
-  root; children cascade. Do not delete children by predicate before deleting a parent.
-- A child collection that can grow large is `[RetrieveOnDemand]`, and a listing that needs its
-  children `Include`s them. Never read a lazy collection per parent in a loop.
-- A listing that reads a `[LinkedObject]` on every row `Include`s it (`Include(m => m.Keeper)`).
-  Never load the referenced entities by their IDs by hand, and never keep a raw `Guid` column
-  beside a reference to avoid the read.
-- Roots that belong to another root (a troop's monkeys) are a `NucleusLinkedCollection<TMany, TOne>`
-  on the one, with `[LinkedBy]` naming an indexed key on the many. Never hold them in a private
-  `List<T>` loaded by hand, and never save them in a loop beside the one: add them to the
-  collection and save the one. A listing that reads the collection on every row `Include`s it.
-- Listings that do not need children use `Exclude(...)`; do not split a parent and its children
-  into two queries and join them in memory.
-- Take `IObjectDataManager`, never the concrete `ObjectDataManager`, and never reach through its
-  `DataProvider`. A transaction across several types is `CreateContextAsync<T>`, ended with
-  `await context.CommitAsync(ct)`. Never rely on dispose to commit: it does only until v3, or until
-  the provider sets `RequireCommit`, and it commits work a failure in your own code should have
-  stopped. If a store needs something the
-  interface lacks, that is a Nucleus defect: add it to the interface rather than casting.
+The rules for code that models data on Nucleus (child collections, references, linked
+collections, saving, deleting, listings, `ToString()`) are in `docs\guide\modelling.md`, the one
+source, which every package carries as `docs/modelling.md`. Change them there. Two of them are
+checked by the analyzer in `analyzers\TFM.Nucleus.Analyzers` (NUC001, NUC002), shipped inside
+`TFM.Nucleus`; a rule added to the page that a compiler can see belongs in the analyzer too, with
+its row in `AnalyzerReleases.Unshipped.md`.
+
 - When Nucleus does not do one of these correctly, that is a Nucleus defect: report it (and
   record it in `docs/code-review-findings.md` and in `docs/guide/known-limits.md`) rather than
   working around it in the consumer.

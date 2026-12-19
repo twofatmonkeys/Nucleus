@@ -541,6 +541,23 @@ What the failure contract below ("A database failure was a bare Exception") does
 
 ## Fixed
 
+### The modelling rules did not reach the code that uses Nucleus (December 2026)
+
+Found by a consumer trial. The rules for consumers (include every reference a listing reads, never
+keep a raw `Guid` beside a reference, use linked collections rather than lists loaded by hand)
+were in this repo's AGENTS.md only; no package carried them, and a consumer's own instructions
+could only point at a repo its developers might not open. Its data layer had 73 `Guid ...Id`
+properties against 3 references, and five new entities were written with raw IDs in one commit.
+
+The rules are now a guide page, `docs\guide\modelling.md`, the one source (AGENTS.md points at it),
+which every package packs as `docs/modelling.md`, and the README lists them in short. The two a
+compiler can see are an analyzer packed into `TFM.Nucleus` (`analyzers\TFM.Nucleus.Analyzers`,
+netstandard2.0): NUC001, a stored `Guid` named for an entity the project declares (a `[LinkedBy]`
+key and a `[ForeignKey]` column excepted), and NUC002, a save of the loop variable of a `foreach`
+over a child or linked collection. Both are warnings, so a consumer that builds with warnings as
+errors sees them fail the build until it changes the code or lowers their severity. Cover:
+`tests\TFM.Nucleus.Analyzers.Tests`.
+
 ### An entity's ToString() ran inside the save, unguarded by the object log (December 2026)
 
 Found by a consumer trial. The object log names each object by its `ToString()`

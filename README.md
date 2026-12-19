@@ -125,11 +125,24 @@ public sealed class KeeperDesk(IObjectDataManager data)
 Every example in the documentation is set in the [Portly Primate Sanctuary](https://github.com/twofatmonkeys/Nucleus/blob/master/docs/sample-domain.md),
 and is compiled and run by the tests in `tests/TFM.Nucleus.DocSamples`.
 
+## Modelling rules
+
+- Rows a parent owns are a child collection; save the root, never each child in a loop.
+- A reference to another entity is a `[LinkedObject]`, never a raw `Guid` ID; read its ID with
+  `GetLinkedID`, and `Include` it where a listing reads it on every row.
+- Roots that belong to another root are a linked collection, added to and saved through the one.
+- `ToString()` and `Validate()` do no I/O.
+- An analyzer in `TFM.Nucleus` reports the first two (NUC001, NUC002).
+
+The rules in full, with what to avoid: [Modelling rules](https://github.com/twofatmonkeys/Nucleus/blob/master/docs/guide/modelling.md),
+also packed into every package as `docs/modelling.md`.
+
 ## Documentation
 
 | Page | What it covers |
 |---|---|
 | [Getting started](https://github.com/twofatmonkeys/Nucleus/blob/master/docs/guide/getting-started.md) | Registration, the manager interface, configuration, more than one database |
+| [Modelling rules](https://github.com/twofatmonkeys/Nucleus/blob/master/docs/guide/modelling.md) | How to model data on Nucleus, what to avoid, and the analyzer that checks it |
 | [Entities](https://github.com/twofatmonkeys/Nucleus/blob/master/docs/guide/entities.md) | Base classes, column attributes and type mapping, indexes, hooks, validation, soft delete, caching |
 | [Relationships](https://github.com/twofatmonkeys/Nucleus/blob/master/docs/guide/relationships.md) | Child collections, linked objects, linked collections |
 | [Querying](https://github.com/twofatmonkeys/Nucleus/blob/master/docs/guide/querying.md) | LINQ, the async operators, paging, row reads, streaming |
