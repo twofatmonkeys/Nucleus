@@ -206,7 +206,11 @@ A covering [`[TableIndex]`](entities.md#indexes-over-several-columns) over the f
 ## Streaming
 
 A stream yields each entity as its row arrives, so a large result is never held in memory whole.
-The child graph is fetched first, and each entity arrives with its children attached:
+The child graph is fetched first, and each entity arrives with its children attached. That costs
+round trips: the rows cannot be followed by their children's rows on one connection without
+holding every row, so a stream sends each child and included query, at every depth, as a command
+of its own, and then the rows as one more. The number of commands depends on the query, not on
+how many rows it returns. A read that keeps every row anyway is one round trip as `ToListAsync`.
 
 <!-- sample: streaming -->
 ```csharp

@@ -91,7 +91,9 @@ await data.SaveAsync(loaded, ct);
 Nucleus does the bookkeeping from there:
 
 - **Loading.** Every load of the parent brings its children in the same round trip, bound to the
-  parent and unchanged: `LoadWhere`, `LoadByID`, paged loads and the async LINQ operators. When a
+  parent and unchanged: `LoadWhere`, `LoadByID`, paged loads and the async LINQ operators. A
+  stream is the exception: it sends each child query as a command of its own, before the rows
+  (see [Streaming](querying.md#streaming)). When a
   load has a `Take` or a page, the child query selects the children of the returned parents only.
   Lazy collections are the exception (below).
 - **Saving.** Save the parent, never a child (a child's own `Save` throws
@@ -301,7 +303,8 @@ var naps = loaded.Naps.Count();                // loads the naps
 
 `Include` and `Exclude` apply to every read through `Get<T>()`, `FindAsync` and
 `ToPagedResultAsync` included. `Exclude` wins over lazy: an excluded lazy collection throws when
-read.
+read. A stream (`await foreach` over the query, `LoadStreamAsync`) loads what it includes too, but
+not in the same round trip: each included query is a command of its own, sent before the rows.
 
 A lazy collection always loads all of its rows. To read part of one, query the child type by its
 parent. That reads only the rows asked for and leaves the parent's collection unloaded:

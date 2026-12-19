@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -12,6 +13,13 @@ namespace TFM.Nucleus.Data
     /// </summary>
     internal interface INucleusQueryOperators<T>
     {
+        /// <summary>
+        /// Every row of the query with its child and included queries, in one round trip. A list
+        /// holds every row anyway, so it is read as one batch rather than streamed, which sends
+        /// each child and included query as a command of its own.
+        /// </summary>
+        Task<List<T>> ListCoreAsync(CancellationToken cancellationToken);
+
         /// <summary>One page of the query's rows plus the unpaged total count, in one round trip.</summary>
         Task<PagedResult<T>> PagedCoreAsync(int skip, int take, CancellationToken cancellationToken);
 

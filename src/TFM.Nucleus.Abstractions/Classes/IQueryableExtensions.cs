@@ -85,8 +85,16 @@ namespace TFM.Nucleus.Data
                 : throw new InvalidOperationException(
                     $"ToPagedResultAsync applies to Nucleus queries only; this source is a {source.GetType().Name}.");
 
+        /// <summary>
+        /// Every row of the query. A Nucleus query reads its rows and its child and included
+        /// queries in one round trip; any other source is enumerated.
+        /// </summary>
         public static async Task<List<TSource>> ToListAsync<TSource>(this IQueryable<TSource> source, CancellationToken cancellationToken = default)
         {
+            // It once drained AsAsyncEnumerable, which streams: each child and included query went
+            // out as a command of its own before the rows.
+            if (source is INucleusQueryOperators<TSource> nucleus)
+                return await nucleus.ListCoreAsync(cancellationToken).ConfigureAwait(false);
             var list = new List<TSource>();
             await foreach (var element in source.AsAsyncEnumerable().WithCancellation(cancellationToken).ConfigureAwait(false))
             {

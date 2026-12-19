@@ -401,6 +401,9 @@ SqlDependency notifications. Everything but its registration, `SQLConfiguration`
 `SqlServerGoldens.cs`. A select batches its child collection queries after its own rows, and
 `GetDataSet` reads each into `DataSet.LinkedDataSets`; a child selects by the IDs of exactly the
 parent rows returned, page and TOP included, while `StreamAsync` sends the root query alone.
+A stream (`LoadStreamCoreAsync`) therefore sends each linked query as a command of its own before
+the rows; `ToListAsync` and `ToArrayAsync` read through `INucleusQueryOperators<T>.ListCoreAsync`,
+the batch, never the stream, which they once drained.
 A page in the caller's order numbers the rows by ClusterID alone and joins the page's rows back by
 it, so the sort and the skip carry a key and not every column; a page in insertion order does
 not, because its window walks the clustered index (`PagedSelect`, measured in

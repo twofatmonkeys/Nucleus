@@ -88,11 +88,19 @@ namespace TFM.Nucleus
 
         internal static NucleusCollection<T> BuildCollection(DataSet dataSet)
         {
+            var collection = new NucleusCollection<T>();
             if (dataSet.RowCount == 0)
-                return [];
+                return collection;
             if (dataSet.DataTableSchema == null)
                 throw new InvalidOperationException("DataSet does not have a DataTableSchema associated with it.");
-            return [.. dataSet.BindRowsCore<T>()];
+            // Filled through List<T>.Add: this collection's own Add raises CollectionChanged with
+            // event arguments for every row, on a collection nobody can be listening to yet, and
+            // the rows were once bound into a list and copied in.
+            List<T> rows = collection;
+            rows.Capacity = dataSet.RowCount;
+            for (var i = 0; i < dataSet.RowCount; i++)
+                rows.Add(dataSet.BindRow<T>(i));
+            return collection;
         }
 
         event NotifyCollectionChangedEventHandler? INotifyCollectionChanged.CollectionChanged

@@ -3,6 +3,21 @@
 What changed in behaviour, newest first, one section per piece of work. When upgrading, read down
 from the top until you reach a section you have already taken.
 
+## A list read is one round trip
+
+- **`ToListAsync` and `ToArrayAsync` on a Nucleus query read in one round trip**: the rows, their
+  child collections and what the query includes, in one command, as the guide always said. They
+  used to stream, which sent each child and included query as a command of its own, at every
+  depth, before the rows.
+- **Unchanged:** a stream (`await foreach` over a query, `LoadStreamAsync`) still sends each of
+  its linked queries first, as a command of its own; see [Streaming](querying.md#streaming).
+  The rows, the `[Cacheable]` answer and the loaders bound to what is loaded are the same as
+  before.
+- **Retries:** under the provider's `RetryAttempts` (off by default), the whole list read is now
+  attempted again, as a load is; as a stream it was attempted again only until its first row.
+- **What to change:** nothing. A read that streamed only to hold every row in a list can use
+  `ToListAsync`.
+
 ## Long values are capped in logs
 
 - **Each value longer than 250 characters is cut to its first 250, followed by its length**

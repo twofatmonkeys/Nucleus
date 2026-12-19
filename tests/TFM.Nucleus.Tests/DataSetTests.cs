@@ -96,6 +96,26 @@ namespace TFM.Nucleus.Tests
         }
 
         [Fact]
+        public void GetNewRow_AcrossSeveralChunks_KeepsEveryRow()
+        {
+            // A chunk starts small and doubles to 10,000 rows; every row on either side of each
+            // growth and each boundary must survive the copies.
+            using var ds = NewDataSet();
+            const int total = 25_003;
+
+            for (int i = 0; i < total; i++)
+            {
+                ref var row = ref ds.GetNewRow();
+                row[1] = $"row{i}";
+                row[2] = i;
+            }
+
+            Assert.Equal(total, ds.RowCount);
+            for (int i = 0; i < total; i++)
+                Assert.Equal(i, ds[i][2]);
+        }
+
+        [Fact]
         public void Bind_MapsColumnsToEntityProperties()
         {
             using var ds = NewDataSet();
