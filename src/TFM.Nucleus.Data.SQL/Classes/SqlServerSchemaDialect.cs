@@ -23,6 +23,9 @@ namespace TFM.Nucleus.Data.SQL
 
         public bool ColumnMatches(ColumnSchema column, CatalogColumn existing) => SqlServerTypeMapper.Matches(column, existing);
 
+        public bool? HoldsText(CatalogColumn existing) =>
+            existing.TypeName?.ToLowerInvariant() is "varchar" or "nvarchar" or "char" or "nchar" or "text" or "ntext";
+
         public ISchemaExtras? Extras { get; } = extras;
 
         public IReadOnlyList<SchemaStatement> CreateTable(TableSchema table) =>

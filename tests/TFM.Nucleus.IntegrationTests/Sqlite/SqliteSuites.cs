@@ -58,6 +58,16 @@ namespace TFM.Nucleus.IntegrationTests.Sqlite
     public sealed class SqliteEnumWhereIntegrationTests(SqliteFixture fixture) : EnumWhereIntegrationTests(fixture);
 
     [Collection(SqliteCollection.Name)]
+    public sealed class SqliteEnumAsTextIntegrationTests(SqliteFixture fixture) : EnumAsTextIntegrationTests(fixture)
+    {
+        protected override string ReplaceWithNumberColumnSql(string table, string column) =>
+            $"ALTER TABLE \"{table}\" DROP COLUMN \"{column}\"; ALTER TABLE \"{table}\" ADD COLUMN \"{column}\" INTEGER NULL";
+
+        protected override string DropColumnSql(string table, string column) =>
+            $"ALTER TABLE \"{table}\" DROP COLUMN \"{column}\"";
+    }
+
+    [Collection(SqliteCollection.Name)]
     public sealed class SqliteRowQueryIntegrationTests(SqliteFixture fixture) : RowQueryIntegrationTests(fixture);
 
     [Collection(SqliteCollection.Name)]

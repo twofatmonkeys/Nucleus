@@ -77,6 +77,18 @@ namespace TFM.Nucleus.Data.Schema
         /// <summary>A value must be converted on its way to the database (enum, linked object, string value type).</summary>
         public bool RequiresCast { get; }
 
+        /// <summary>
+        /// The enum the property holds, a nullable one unwrapped; null for any other type. Worked
+        /// out when asked, not kept, so a column of any other type is no larger for it.
+        /// </summary>
+        public Type? EnumType => TFM.Nucleus.EnumText.EnumTypeOf(PropertySchema.Type);
+
+        /// <summary>
+        /// The column holds an enum as its member's name, in text (<c>EnumAsText</c>). Read from the
+        /// declaration when asked, so a column of any other type is no larger for it.
+        /// </summary>
+        public bool EnumAsText => PropertySchema.DatabaseColumnAttribute?.EnumAsText == true && EnumType != null;
+
         public bool ExistsInDatabase { get; internal set; } = false;
         public bool SchemaMatched { get; internal set; } = false;
         public bool IsCurrent => ExistsInDatabase && SchemaMatched;
@@ -94,7 +106,7 @@ namespace TFM.Nucleus.Data.Schema
             PropertySchema = propertySchema;
             ColumnName = string.IsNullOrWhiteSpace(attr.ColumnName) ? propertySchema.Name : attr.ColumnName;
             Intent = IntentOf(propertySchema);
-            DataLength = attr.DataLength ?? DefaultLength(Intent);
+            DataLength = attr.DataLength ?? (EnumAsText ? NameLength(EnumType!) : DefaultLength(Intent));
             Scale = attr.DecimalPlaces ?? DefaultScale(Intent);
             Precision = DataLength - Scale;
             if (DataLength is not null and not MaxLength and <= 0)
@@ -106,8 +118,8 @@ namespace TFM.Nucleus.Data.Schema
             // A child's parent column is always indexed: every child load and every cascaded
             // delete filters on it, and without an index each one scans the child table.
             Indexed = attr.Indexed || propertySchema.IsParentObject;
-            ClrType = GetClrType(propertySchema);
-            RequiresCast = WillRequireCast(propertySchema);
+            ClrType = EnumAsText ? typeof(string) : GetClrType(propertySchema);
+            RequiresCast = EnumAsText || WillRequireCast(propertySchema);
             IndexDescending = attr.IndexDescending;
 #pragma warning disable CS0618 // kept in step for code compiled against the old field
             IndexSortDescending = IndexDescending;
@@ -128,6 +140,8 @@ namespace TFM.Nucleus.Data.Schema
                 return null;
 
             var type = PropertySchema.Type;
+            if (EnumAsText)
+                return TFM.Nucleus.EnumText.Name(EnumType!, value, $"{PropertySchema.Name}");
             if (type.IsEnum)
                 return Enum.ToObject(type, value);
             if (ClrType == typeof(Guid) && value is ICoreObject icoreObj)
@@ -159,10 +173,42 @@ namespace TFM.Nucleus.Data.Schema
             return false;
         }
 
+        /// <summary>
+        /// The value a query compares this column with, as the column stores it: for an enum stored
+        /// as its name, the member's name, or a list of them, from an enum, its number or a name;
+        /// anything else as it is. A query's value is bound by its column, so the comparison means
+        /// what it says whichever form the column takes.
+        /// </summary>
+        internal object? ToStoredValue(object? value)
+        {
+            if (!EnumAsText || value is null)
+                return value;
+            if (value is System.Collections.IEnumerable list and not string)
+            {
+                var names = new System.Collections.Generic.List<object?>();
+                foreach (var item in list)
+                    names.Add(item is null ? null : TFM.Nucleus.EnumText.Name(EnumType!, item, PropertySchema.Name));
+                return names;
+            }
+            return TFM.Nucleus.EnumText.Name(EnumType!, value, PropertySchema.Name);
+        }
+
+        /// <summary>The length of an enum's name column: 50, or the longest name rounded up to a step of 50.</summary>
+        private static int NameLength(Type enumType)
+        {
+            var longest = 1;
+            foreach (var name in Enum.GetNames(enumType))
+                longest = Math.Max(longest, name.Length);
+            return (longest + 49) / 50 * 50;
+        }
+
         /// <summary>What a property stores: its declared DataType, or else its CLR type.</summary>
         public static ColumnTypeIntent IntentOf(IPropertySchema propertySchema)
         {
             var dt = propertySchema.DatabaseColumnAttribute!.DataType;
+            // An enum stored as its name is text: Unicode when declared so, else ANSI.
+            if (propertySchema.DatabaseColumnAttribute.EnumAsText && TFM.Nucleus.EnumText.EnumTypeOf(propertySchema.Type) != null)
+                return dt == ColumnDataType.Unicode ? ColumnTypeIntent.UnicodeString : ColumnTypeIntent.AnsiString;
             return dt switch
             {
                 ColumnDataType.NotSpecified => IntentOf(propertySchema.Type),

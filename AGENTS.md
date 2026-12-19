@@ -270,7 +270,11 @@ and two rows, and Any and Count are row reads (one ID, a count) with no child qu
 extensions reach the adaptor through the internal `INucleusQueryOperators<T>`, because their
 element type has no entity constraint. `ExpressionParser` lowers expression trees to the neutral query model,
 unwrapping the `Convert` nodes the compiler inserts around an enum or widened column so the
-comparison still reads as a column;
+comparison still reads as a column. An enum stored as its name (`[DatabaseColumn(EnumAsText = true)]`)
+follows one rule, `EnumText` (Abstractions): `ColumnSchema` makes it a text column written by name,
+the parser binds a term by its column (`ColumnSchema.ToStoredValue`, order comparisons refused),
+`CoreObject` parses a name back only on a type whose schema has one (`HasEnumsStoredAsText`), and
+the update refuses a rebuild between a number and a name (`ISchemaDialect.HoldsText`);
 `DataProviderRegistry` routes each entity type to the provider of its nearest registered root,
 which is how one application spans several databases. The parser never drops a term: every Where in
 a chain is ANDed, boolean constants are folded, an OR always becomes its own group, and anything it

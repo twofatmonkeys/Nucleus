@@ -177,6 +177,18 @@ namespace PortlyPrimate
         }
 
         [Fact]
+        public async Task AnEnumStoredAsText_IsWrittenAndQueriedByName()
+        {
+            await sanctuary.Data.SaveAsync(new GiftShopSale { Method = PaymentMethod.Card, Amount = 12.5m }, Ct);
+
+            var cards = await sanctuary.Data.Get<GiftShopSale>().Where(s => s.Method == PaymentMethod.Card).ToListAsync(Ct);
+            var stored = await sanctuary.Data.Rows<GiftShopSale>(s => s.Method == PaymentMethod.Card).Select(s => s.Method).ToListAsync(Ct);
+
+            Assert.Equal(PaymentMethod.Card, Assert.Single(cards).Method);
+            Assert.Equal("Card", Assert.Single(stored).Get<string>(nameof(GiftShopSale.Method)));
+        }
+
+        [Fact]
         public async Task ABrokenRule_StopsTheSave()
         {
             var order = new BananaOrder { PlacedUtc = DateTimeOffset.UtcNow };

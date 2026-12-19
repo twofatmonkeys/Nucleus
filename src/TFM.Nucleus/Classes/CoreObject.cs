@@ -518,10 +518,17 @@ namespace TFM.Nucleus
         /// the column's integral type, and while the CLR will unbox that straight into an enum it
         /// will not unbox it into a nullable one, so a WidgetKind? property would throw on its first
         /// read. Converting here keeps <see cref="GetValue{T}"/> a plain cast, and the guard keeps
-        /// the schema lookup off every string, Guid and date column.
+        /// the schema lookup off every string, Guid and date column. A name read for an enum stored
+        /// as its name (<c>EnumAsText</c>) becomes its member here too, on a type that has one.
         /// </summary>
         private object CoerceBoundValue(string column, object value)
         {
+            // Asked of the type first, so a string column of any other type costs one flag test.
+            if (value is string text)
+                return ObjectSchema.HasEnumsStoredAsText && ObjectSchema.TryGetProperty(column) is { } textProperty
+                    && EnumText.EnumTypeOf(textProperty.Type) is { } textEnum
+                    ? EnumText.Parse(textEnum, text, $"{GetType().Name}.{textProperty.Name}")
+                    : value;
             if (value is not (int or long or short or byte or sbyte or uint or ulong or ushort))
                 return value;
             var propertyType = ObjectSchema.TryGetProperty(column)?.Type;

@@ -232,6 +232,30 @@ namespace TFM.Nucleus.IntegrationTests
         public IntWidgetKind? OptionalKind { get => GetValue<IntWidgetKind?>(); set => SetValue(value); }
     }
 
+    public enum IntPaymentKind
+    {
+        Bank = 1,
+        Card = 2,
+        Cash = 3,
+    }
+
+    /// <summary>
+    /// Payments whose kind is stored as its name, as a table another application writes keeps it.
+    /// Its table is changed under the schema lock by the EnumAsText suite.
+    /// </summary>
+    [Deletable(DeleteBehavior.Hard)]
+    public class IntNamedPayment : CoreObject<IntNamedPayment>
+    {
+        [DatabaseColumn(Indexed = true)]
+        public string? Marker { get => GetValue<string>(); set => SetValue(value); }
+
+        [DatabaseColumn(EnumAsText = true)]
+        public IntPaymentKind Kind { get => GetValue<IntPaymentKind>(); set => SetValue(value); }
+
+        [DatabaseColumn(EnumAsText = true)]
+        public IntPaymentKind? Refund { get => GetValue<IntPaymentKind?>(); set => SetValue(value); }
+    }
+
     public enum IntWidgetKind
     {
         Unknown = 0,
