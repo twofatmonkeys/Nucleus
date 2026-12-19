@@ -550,6 +550,44 @@ What the failure contract below ("A database failure was a bare Exception") does
 
 ## Fixed
 
+### `ToListAsync` streamed, so every child and included query was a command of its own (December 2026)
+
+The guide promised that `Include` loads in the same round trip as the rows, and its own example
+ended in `ToListAsync`. A consumer's command trace on SQL Server showed a read with two includes
+sending three commands, one after another: one per included query, each re-reading the parent's
+condition into its own `@__parents`, then the rows.
+
+`ObjectDataAdaptorQueryableExtensions.ToListAsync` drained `AsAsyncEnumerable()`, which is the
+stream (`LoadStreamCoreAsync`). A stream sends the root alone and fetches each linked query first,
+as a command of its own, because the rows cannot be followed by child result sets on the one
+connection without holding every row. The batched read, one command with the root and every
+linked query read as result sets (`LoadCoreAsync`, `GetDataSetAsync`), was already there:
+`ExecuteAsync` and the synchronous enumerator used it, and First, Single, Any, Count and
+`ToPagedResultAsync` had each been given a core of their own through `INucleusQueryOperators<T>`.
+`ToListAsync` and `ToArrayAsync` had not. Every async list read of a type with child collections,
+or with an `Include`, sent one command per linked query at every depth plus one: a note including
+a roster whose lines have breaks sent four. No test counted commands, so the `Include_*` tests,
+which check only that a later read runs no query, passed on either path.
+
+`ToListAsync` now reads a Nucleus query through `INucleusQueryOperators<T>.ListCoreAsync`, which
+is `LoadCoreAsync`: the same cache answer, shape, loaders and retry policy as before, one command.
+`ToArrayAsync` follows it. A stream (`await foreach`, `LoadStreamAsync`) still sends its linked
+queries first, and the guide now says so. Cover: `SqlServer\ListReadRoundTripTests`, which counts
+the commands of a list, an array, a type with children and a stream.
+
+Moving `ToListAsync` onto the batch showed what every batched read already paid. A `DataSet`
+allocated a 10,000-entry chunk index and a 10,000-row chunk when it was made, and the chunk again
+at its first row: about 240 KB for every result set, a linked query's included, however few rows
+it held. `BuildCollection` bound each row through a `DataSetValue[]` and copied the bound list
+into the collection through its `Add`, which raised `CollectionChanged` per row. The read suites
+failed their gate on the switch (SQLite, net10: 20 reads of ten children 0.88 MB to 5.74 MB). A
+chunk now starts at 16 rows and doubles to 10,000, and rows bind straight from their values into
+the collection. Against the baselines (SQLite, net10), reads by ID x50 went from 12.98 MB to
+0.96 MB, 20 first reads of a lazy collection from 5.52 MB to 0.65 MB, a synchronous read of 1,000
+rows down 20% and a page down 14%; `ToListAsync` of 1,000 rows is 3% over the stream it was
+(2.17 MB to 2.09 MB), and of 100 parents with their children 5%, the rows' values held before
+they bind. Cover: `DataSetTests.GetNewRow_AcrossSeveralChunks_KeepsEveryRow`.
+
 ### The audit trail of the library Nucleus grew out of was never restored (December 2026)
 
 The library Nucleus grew out of kept a persisted log of every create, update and delete, each

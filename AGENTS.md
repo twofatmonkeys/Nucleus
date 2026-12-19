@@ -328,7 +328,12 @@ link through its property: `SaveGraph` and `GetLinkedObjects` read it as held
 included reference (`IncludeLinkedObject`) is a linked query like a child query, marked
 `LinkedObjectProperty`, whose `ParentKeyColumn` is the reference column: the renderers' parent
 subquery selects that column of exactly the parent rows returned instead of their `ID`, and the
-binder files the entities by ID and binds them into every row that holds that ID. A link may name
+binder files the entities by ID and binds them into every row that holds that ID. An include is a
+dotted path from the loaded type (`Residents.Keeper`; `ThenInclude` appends a step,
+`IncludingAdaptor`), resolved once by `IncludePaths` (Data) and applied by
+`ISelectQuery.IncludePath`, which hangs each step's linked query under the step before and reuses
+one a second path already added (`SelectQuery.Include`); the renderers and the binder were already
+recursive, so a path needs nothing of them. A link may name
 a child type. A child loaded without its parent (by a link, `LoadByID` or a query of its type)
 holds the parent's ID under `Parent`, and the first read resolves it the same way; a child loaded
 with its parent holds the parent object. `SchemaManager.BuildSchema` refuses `forceSave` on a link
@@ -401,6 +406,9 @@ SqlDependency notifications. Everything but its registration, `SQLConfiguration`
 `SqlServerGoldens.cs`. A select batches its child collection queries after its own rows, and
 `GetDataSet` reads each into `DataSet.LinkedDataSets`; a child selects by the IDs of exactly the
 parent rows returned, page and TOP included, while `StreamAsync` sends the root query alone.
+A stream (`LoadStreamCoreAsync`) therefore sends each linked query as a command of its own before
+the rows; `ToListAsync` and `ToArrayAsync` read through `INucleusQueryOperators<T>.ListCoreAsync`,
+the batch, never the stream, which they once drained.
 A page in the caller's order numbers the rows by ClusterID alone and joins the page's rows back by
 it, so the sort and the skip carry a key and not every column; a page in insertion order does
 not, because its window walks the clustered index (`PagedSelect`, measured in

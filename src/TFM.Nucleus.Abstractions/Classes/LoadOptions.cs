@@ -17,7 +17,8 @@ namespace TFM.Nucleus.Data
         /// <summary>
         /// What to load with the rows in the same round trip, by property name: a lazy
         /// (<c>[RetrieveOnDemand]</c>) child collection, a linked collection, or the entity of a
-        /// <c>[LinkedObject]</c> property.
+        /// <c>[LinkedObject]</c> property. A dotted path goes on from there to what those hold,
+        /// as in <c>Residents.Keeper</c>, and includes every step along it.
         /// </summary>
         public IReadOnlyCollection<string> Include { get; init; } = [];
 

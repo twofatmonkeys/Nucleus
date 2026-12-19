@@ -1,54 +1,54 @@
 {
-  "commit": "db71a49-dirty",
-  "acceptedOn": "2026-12-01",
+  "commit": "63d8c03-dirty",
+  "acceptedOn": "2026-12-19",
   "scenarios": {
     "by id x50": {
-      "medianMs": 29.38,
-      "allocatedBytes": 12905808
+      "medianMs": 27.77,
+      "allocatedBytes": 886040
     },
     "children by parent x20": {
-      "medianMs": 19.2,
-      "allocatedBytes": 827584
+      "medianMs": 19.35,
+      "allocatedBytes": 816384
     },
     "count by parent x20": {
-      "medianMs": 21.13,
-      "allocatedBytes": 704544
+      "medianMs": 21.41,
+      "allocatedBytes": 705184
     },
     "flat 1000": {
-      "medianMs": 5.26,
-      "allocatedBytes": 1040648
+      "medianMs": 3.38,
+      "allocatedBytes": 1103544
     },
     "flat 1000 sync": {
-      "medianMs": 3.66,
-      "allocatedBytes": 1636024
+      "medianMs": 3.32,
+      "allocatedBytes": 1099176
     },
     "graph 100 children excluded": {
-      "medianMs": 1.39,
-      "allocatedBytes": 171656
+      "medianMs": 1.24,
+      "allocatedBytes": 176176
     },
     "graph 100x10": {
-      "medianMs": 6.49,
-      "allocatedBytes": 1355608
+      "medianMs": 4.5,
+      "allocatedBytes": 1439224
     },
     "lazy first read x20": {
-      "medianMs": 12.24,
-      "allocatedBytes": 5444696
+      "medianMs": 10.8,
+      "allocatedBytes": 578136
     },
     "lazy include 100": {
-      "medianMs": 5.54,
-      "allocatedBytes": 1344560
+      "medianMs": 3.86,
+      "allocatedBytes": 1419952
     },
     "lazy listing 100": {
-      "medianMs": 1.39,
-      "allocatedBytes": 168976
+      "medianMs": 1.31,
+      "allocatedBytes": 173488
     },
     "paged 50 of 1000 with total": {
-      "medianMs": 2.8,
-      "allocatedBytes": 340856
+      "medianMs": 2.75,
+      "allocatedBytes": 85464
     },
     "stream 1000": {
-      "medianMs": 4.64,
-      "allocatedBytes": 1021600
+      "medianMs": 4.3,
+      "allocatedBytes": 1021552
     }
   }
 }

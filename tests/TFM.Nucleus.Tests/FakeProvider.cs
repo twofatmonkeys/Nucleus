@@ -202,6 +202,22 @@ namespace TFM.Nucleus.Tests
             return true;
         }
 
+        /// <summary>Every linked collection a load included in this query.</summary>
+        public List<string> IncludedLinkedCollections { get; } = [];
+        public bool IncludeLinkedCollection(string propertyName)
+        {
+            IncludedLinkedCollections.Add(propertyName);
+            return true;
+        }
+
+        /// <summary>Every path of more than one step a load included in this query, as given.</summary>
+        public List<string> IncludedPaths { get; } = [];
+        public bool IncludePath(string path)
+        {
+            IncludedPaths.Add(path);
+            return true;
+        }
+
         // IInsertQuery / IUpdateQuery
         IInsertQuery IInsertQuery.Create(string tablename) => new FakeQuery(EntityType, FakeQueryKind.Insert);
         IUpdateQuery IUpdateQuery.Create(string tablename, string idColumn, Guid idValue) => new FakeQuery(EntityType, FakeQueryKind.Update);

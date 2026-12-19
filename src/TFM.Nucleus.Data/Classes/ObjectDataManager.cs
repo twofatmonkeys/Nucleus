@@ -858,25 +858,28 @@ namespace TFM.Nucleus.Data
         }
 
         /// <summary>
-        /// The schemas of what a load brings in with its rows: lazy child collections, and the
-        /// entities of <c>[LinkedObject]</c> properties. Throws for a name that is neither on
-        /// <typeparamref name="T"/>, or a collection also excluded.
+        /// What a load brings in with its rows, by path from <typeparamref name="T"/>: lazy child
+        /// collections, linked collections and the entities of <c>[LinkedObject]</c> properties,
+        /// and through them what they hold (<c>Residents.Keeper</c>). Throws for a step that is
+        /// none of these, or a path that starts at a collection also excluded.
         /// </summary>
-        private IPropertySchema[] IncludedCollections<T>(IReadOnlyCollection<string> includedCollections, IPropertySchema[] excluded)
+        private Queries.IncludePaths.Resolved[] IncludedCollections<T>(IReadOnlyCollection<string> includedCollections, IPropertySchema[] excluded)
         {
             ArgumentNullException.ThrowIfNull(includedCollections);
             if (includedCollections.Count == 0)
                 return [];
-            var schema = _objectSchema.Get<T>();
-            var properties = schema?.NucleusChildCollectionProperties ?? [];
-            var references = schema?.LinkedObjectProperties ?? [];
-            var linked = schema?.LinkedCollectionProperties ?? [];
-            var included = includedCollections.Select(name => properties.FirstOrDefault(p => p.Name == name)
-                ?? references.FirstOrDefault(p => p.Name == name)
-                ?? linked.FirstOrDefault(p => p.Name == name)
-                ?? throw new ArgumentException($"{typeof(T).Name}.{name} is not a child collection, a linked collection or a [LinkedObject] property.", nameof(includedCollections))).ToArray();
-            if (included.FirstOrDefault(p => excluded.Any(e => e.Name == p.Name)) is { } both)
-                throw new ArgumentException($"{typeof(T).Name}.{both.Name} is both excluded and included.", nameof(includedCollections));
+            var schema = _objectSchema.Get<T>()
+                ?? throw new ArgumentException($"{typeof(T).Name} has no schema, so nothing can be included in its loads.", nameof(includedCollections));
+            var included = new Queries.IncludePaths.Resolved[includedCollections.Count];
+            var i = 0;
+            foreach (var path in includedCollections)
+            {
+                var steps = Queries.IncludePaths.Resolve(schema, path);
+                foreach (var e in excluded)
+                    if (e.Name == steps[0].Name)
+                        throw new ArgumentException($"{typeof(T).Name}.{e.Name} is both excluded and included.", nameof(includedCollections));
+                included[i++] = new(path, steps);
+            }
             return included;
         }
 
@@ -885,24 +888,28 @@ namespace TFM.Nucleus.Data
         /// of included lazy ones, which a plain select leaves out, and seeing soft-deleted rows
         /// when asked to.
         /// </summary>
-        private static ISelectQuery ParseSelect<T>(IDataProvider provider, Expression expression, IPropertySchema[] excluded, IPropertySchema[] included, bool includeDeleted) =>
+        private static ISelectQuery ParseSelect<T>(IDataProvider provider, Expression expression, IPropertySchema[] excluded, Queries.IncludePaths.Resolved[] included, bool includeDeleted) =>
             ParseSelect<T>(provider, Queries.QueryShape.Plain(expression), excluded, included, includeDeleted);
 
         /// <summary>
         /// The select a load runs: the shape's filter, its collections and its view of deleted
         /// rows, then the shape's order, skip and limit.
         /// </summary>
-        private static ISelectQuery ParseSelect<T>(IDataProvider provider, in Queries.QueryShape shape, IPropertySchema[] excluded, IPropertySchema[] included, bool includeDeleted)
+        private static ISelectQuery ParseSelect<T>(IDataProvider provider, in Queries.QueryShape shape, IPropertySchema[] excluded, Queries.IncludePaths.Resolved[] included, bool includeDeleted)
         {
             var query = ParseSelectCore<T>(provider, shape.Predicate, excluded);
-            foreach (var property in included)
+            foreach (var (path, steps) in included)
             {
-                if (property.IsLinkedObject)
-                    query.IncludeLinkedObject(property.Name);
-                else if (property.IsLinkedCollection)
-                    query.IncludeLinkedCollection(property.Name);
+                // A single step goes through the methods every select has had, so a query that
+                // predates paths still includes one; a path needs IncludePath.
+                if (steps.Length > 1)
+                    query.IncludePath(path);
+                else if (steps[0].IsLinkedObject)
+                    query.IncludeLinkedObject(steps[0].Name);
+                else if (steps[0].IsLinkedCollection)
+                    query.IncludeLinkedCollection(steps[0].Name);
                 else
-                    query.IncludeChildCollection(property.Name);
+                    query.IncludeChildCollection(steps[0].Name);
             }
             if (includeDeleted)
                 query.IncludeDeleted = true;

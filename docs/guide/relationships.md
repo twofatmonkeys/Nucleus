@@ -91,7 +91,9 @@ await data.SaveAsync(loaded, ct);
 Nucleus does the bookkeeping from there:
 
 - **Loading.** Every load of the parent brings its children in the same round trip, bound to the
-  parent and unchanged: `LoadWhere`, `LoadByID`, paged loads and the async LINQ operators. When a
+  parent and unchanged: `LoadWhere`, `LoadByID`, paged loads and the async LINQ operators. A
+  stream is the exception: it sends each child query as a command of its own, before the rows
+  (see [Streaming](querying.md#streaming)). When a
   load has a `Take` or a page, the child query selects the children of the returned parents only.
   Lazy collections are the exception (below).
 - **Saving.** Save the parent, never a child (a child's own `Save` throws
@@ -301,7 +303,8 @@ var naps = loaded.Naps.Count();                // loads the naps
 
 `Include` and `Exclude` apply to every read through `Get<T>()`, `FindAsync` and
 `ToPagedResultAsync` included. `Exclude` wins over lazy: an excluded lazy collection throws when
-read.
+read. A stream (`await foreach` over the query, `LoadStreamAsync`) loads what it includes too, but
+not in the same round trip: each included query is a command of its own, sent before the rows.
 
 A lazy collection always loads all of its rows. To read part of one, query the child type by its
 parent. That reads only the rows asked for and leaves the parent's collection unloaded:
@@ -448,3 +451,36 @@ naming the collection and deletes nothing. Delete the members, or point them els
 - a many type that is a child type;
 - a one that is a child type or `[Cacheable]`;
 - a many type stored by a different provider from the one.
+
+## Nested includes
+
+An include can go on to what the included rows hold. `ThenInclude` follows an `Include` (or
+another `ThenInclude`) to a lazy collection, a linked collection or a reference of the rows it
+reached, at any depth. On a manager load, `LoadOptions.Include` takes the same as a path, its steps
+joined by a dot:
+
+<!-- sample: nested-include -->
+```csharp
+// ThenInclude goes on from an include to what the included rows hold. The troops, their
+// residents, each resident's keeper and naps: one round trip.
+var troops = await data.Get<Troop>()
+    .Include(t => t.Residents).ThenInclude(r => r.Keeper)
+    .Include(t => t.Residents).ThenInclude(r => r.Naps)
+    .Where(t => t.Name == "The Loungers")
+    .ToListAsync(ct);
+
+// The same read on a manager load names each path, its steps joined by a dot.
+var loaded = await data.LoadAsync<Troop>(t => t.Name == "The Loungers",
+    new LoadOptions { Include = ["Residents.Keeper", "Residents.Naps"] }, ct);
+```
+
+- Every step is loaded in the same round trip, selected by the keys of exactly the rows the step
+  before it returned.
+- A path includes every step along it: `Residents.Keeper` includes the residents too.
+- Two paths through one step share its query, so a resident read for its keeper and for its naps
+  is one instance holding both. Start each path with its own `Include`, as above.
+- A step that is not a lazy collection, a linked collection or a reference of the type before it
+  throws an `ArgumentException` naming the step and the path, when the query runs, and so does a
+  path that starts at a collection the load excludes.
+- A stream loads every step too, each as a command of its own (see
+  [Streaming](querying.md#streaming)).
