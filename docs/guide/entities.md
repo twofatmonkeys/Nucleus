@@ -245,8 +245,11 @@ derived from it, and fails on any that lacks the property.
 **It indexes its first key.** A lookup by the first key alone uses the index, so a foreign key
 column or a child's `Parent` column it leads with gets no index of its own, and a linked
 collection's key it leads with counts as indexed. A unique index over several keys is the
-exception: SQL Server filters it to rows whose keys are all set, so it cannot serve a lookup by the
-first key alone, and the column keeps its own index. A column declared `Indexed = true` keeps its
+exception on SQL Server, which filters it to rows whose keys are all set, so it cannot serve a
+lookup by the first key alone, and a foreign key or `Parent` column keeps its own index there.
+PostgreSQL and SQLite create unique indexes whole, so they need no second index. A linked
+collection's key needs an index on every engine, so such an index does not count for it. A column
+declared `Indexed = true` keeps its
 index either way, because it was asked for, and initialisation logs a warning that the table has
 two indexes on it; remove one.
 
@@ -294,8 +297,8 @@ The [Relationships](relationships.md) page explains these; this is the list.
 
 Audit summaries and the object log name each object by its `ToString()` while the change is
 recorded, inside the save. An override must do no I/O and must not throw: read a reference in it
-with `GetLinkedID`, never through an unloaded property. One that fails is named by its type and ID
-instead, with a warning; see [How an object is named](object-log.md#how-an-object-is-named).
+with `GetLinkedID`, never through an unloaded property, which reads as null there. One that throws
+is named by its type and ID instead, with a warning; see [How an object is named](object-log.md#how-an-object-is-named).
 
 ## The static API
 

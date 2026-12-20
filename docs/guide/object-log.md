@@ -59,13 +59,16 @@ context inside its transaction. So `ToString()` must do no I/O and must not thro
 
 - Read a `[LinkedObject]` in `ToString()` only as it is held: its ID with `GetLinkedID` (see
   [Reading what a reference holds](relationships.md#reading-what-a-reference-holds)), or the
-  property itself once it is loaded. Reading an unloaded reference while an object is named is
-  refused rather than run as a query.
+  property itself once it is loaded. An unloaded reference read while an object is named reads as
+  null rather than run as a query: the rest of the name is kept (`Mavis of ` for
+  `$"{Name} of {Sanctuary?.Name}"`), and the application's log gets one warning for the type.
 - Do not read a collection in `ToString()`: the guard covers references only, so a lazy or linked
   collection read there still runs a query, inside the save.
-- A `ToString()` that throws, or that reads an unloaded reference, gives way to the name Nucleus
-  gives the object, its type and ID (`Keeper - {id}`), and the application's log gets one warning
-  for the type. The other entries of the save are written as usual, and the save is not affected.
+- A `ToString()` that throws, including one that relies on an unloaded reference
+  (`Sanctuary!.Name`), gives way to the name Nucleus gives the object, its type and ID
+  (`Keeper - {id}`), and the application's log gets one warning for the type, naming the reference
+  where one was read. The other entries of the save are written as usual, and the save is not
+  affected.
 
 ### Who made the change
 

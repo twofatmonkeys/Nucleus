@@ -53,13 +53,13 @@ defect in Nucleus: report it rather than working around it in your code.
   the referenced entities by their IDs by hand. A reference read without `Include` on the
   synchronous path is read for every row of the load in one query, and logs a warning naming the
   `Include` to add, once per type and property (`NucleusOptions.LazyLinkReads`; set it to `Throw`
-  in a test host to fail the test instead).
+  in a test host, or start a test stack with it, to fail the test instead).
 - On the asynchronous path, read a reference you did not include with `LoadLinkAsync`, not through
   the property, whose first read blocks the thread.
 - A reference's column, and a child's `Parent`, is indexed for you while it has a foreign key; a
   reference without one (`[ForeignKey(false)]`, or keys turned off) needs `Indexed = true` if you
   filter on it. A `[TableIndex]` that leads with the column serves as its index, so it gets no
-  other, unless that index is unique over several keys; see
+  other, unless that index is unique over several keys on SQL Server; see
   [Indexes over several columns](https://github.com/twofatmonkeys/Nucleus/blob/master/docs/guide/entities.md#indexes-over-several-columns).
 - See [Linked objects](https://github.com/twofatmonkeys/Nucleus/blob/master/docs/guide/relationships.md#linked-objects).
 
@@ -87,7 +87,8 @@ defect in Nucleus: report it rather than working around it in your code.
 
 - `ToString()` names an object in the audit summary and the object log, inside the save. It must do
   no I/O and must not throw: read a reference in it with `GetLinkedID`, never through an unloaded
-  property. One that fails is named by its type and ID instead, with a warning. See
+  property, which reads as null there. One that throws is named by its type and ID instead, with a
+  warning. See
   [How an object is named](https://github.com/twofatmonkeys/Nucleus/blob/master/docs/guide/object-log.md#how-an-object-is-named).
 - `Validate()` runs inside the save too, and the same holds for it and for the messages it builds.
 

@@ -470,9 +470,13 @@ namespace TFM.Nucleus
         /// </summary>
         private ICoreObject? ResolveLinkedObject(IPropertySchema link, Guid id)
         {
-            // Describing an object for a log runs its ToString() mid-save; a read here would query.
+            // Describing an object for a log runs its ToString() mid-save; a read here would query,
+            // so the reference reads as empty and the describer reports it.
             if (ObjectDescriber.IsDescribing && !(_properties.TryGetValue(link.Name, out var loaded) && loaded is ICoreObject))
-                throw new LinkReadWhileDescribingException(GetType(), link.Name);
+            {
+                ObjectDescriber.NoteUnloadedRead(GetType(), link.Name);
+                return null;
+            }
             lock (_properties)
             {
                 if (_properties.TryGetValue(link.Name, out var held) && held is ICoreObject resolved)
@@ -513,6 +517,16 @@ namespace TFM.Nucleus
                 _ => null,
             };
         }
+
+        /// <summary>
+        /// The ID a required reference holds, read as <see cref="GetLinkedID(string)"/> reads it,
+        /// for code that relies on it being set.
+        /// </summary>
+        /// <exception cref="ArgumentException">The property is not a <c>[LinkedObject]</c> or a child's parent.</exception>
+        /// <exception cref="InvalidOperationException">The reference holds nothing.</exception>
+        public Guid GetRequiredLinkedID(string property) =>
+            GetLinkedID(property)
+            ?? throw new InvalidOperationException($"{GetType().Name}.{property} holds no reference, and it is read as required.");
 
         /// <summary>The schema of the <c>[LinkedObject]</c> or <c>[ParentObject]</c> named <paramref name="property"/>.</summary>
         internal IPropertySchema LinkProperty(string property)

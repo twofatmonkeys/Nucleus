@@ -152,8 +152,9 @@ deletes owned rows itself, keeping each type's hard or soft rule. Every key colu
 a delete of the row it points at does not scan the table; an existing link column gains its index
 at the next start. A key column that a [`[TableIndex]`](entities.md#indexes-over-several-columns)
 leads with is indexed by it and gets no index of its own, unless that index is unique over several
-keys: SQL Server filters such an index to rows whose keys are all set, so a lookup by the key
-alone cannot use it. A column's own index that such a `[TableIndex]` makes unnecessary is dropped
+keys on SQL Server, which filters such an index to rows whose keys are all set, so a lookup by the
+key alone cannot use it. PostgreSQL and SQLite create unique indexes whole, so there it covers the
+column too. A column's own index that such a `[TableIndex]` makes unnecessary is dropped
 at the next start.
 
 A key is kept only where it holds for every row the column can point at. There is none when:

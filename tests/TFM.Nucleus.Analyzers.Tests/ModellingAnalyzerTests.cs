@@ -28,6 +28,11 @@ namespace TFM.Nucleus.Analyzers.Tests
                     [DatabaseColumn] public string? Name { get => GetValue<string>(); set => SetValue(value); }
                 }
 
+                public class Owner : CoreObject<Owner>
+                {
+                    [DatabaseColumn] public string? Name { get => GetValue<string>(); set => SetValue(value); }
+                }
+
                 public class Troop : CoreObject<Troop>
                 {
                     [DatabaseColumn] public string? Name { get => GetValue<string>(); set => SetValue(value); }
@@ -96,7 +101,25 @@ namespace TFM.Nucleus.Analyzers.Tests
             Assert.All(diagnostics, d => Assert.Equal(DiagnosticSeverity.Warning, d.Severity));
             var keeper = Assert.Single(diagnostics, d => d.GetMessage().StartsWith("Feeding.KeeperId", StringComparison.Ordinal));
             Assert.Contains("[LinkedObject] Keeper Keeper", keeper.GetMessage());
-            Assert.Contains(diagnostics, d => d.GetMessage().StartsWith("Feeding.MonkeyID keeps the ID of a Monkey", StringComparison.Ordinal));
+            Assert.Contains(diagnostics, d => d.GetMessage().StartsWith("Feeding.MonkeyID keeps a reference to Monkey", StringComparison.Ordinal));
+        }
+
+        [Fact]
+        public async Task TheMessage_PutsNoArticleBeforeTheTypeName()
+        {
+            var diagnostics = await AnalyzeAsync("""
+                namespace Sanctuary
+                {
+                    public class Licence : CoreObject<Licence>
+                    {
+                        [DatabaseColumn] public Guid OwnerId { get => GetValue<Guid>(); set => SetValue(value); }
+                    }
+                }
+                """);
+
+            Assert.Equal(
+                "Licence.OwnerId keeps a reference to Owner as a raw Guid. Hold it as a [LinkedObject] Owner Owner instead, include it where a listing reads it, and read its ID with GetLinkedID.",
+                Assert.Single(diagnostics).GetMessage());
         }
 
         [Fact]
@@ -113,7 +136,7 @@ namespace TFM.Nucleus.Analyzers.Tests
                 }
                 """);
 
-            Assert.Contains("Weighing.ScalesId keeps the ID of a Keeper", Assert.Single(diagnostics).GetMessage());
+            Assert.Contains("Weighing.ScalesId keeps a reference to Keeper", Assert.Single(diagnostics).GetMessage());
         }
 
         [Fact]

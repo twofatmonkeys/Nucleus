@@ -667,6 +667,13 @@ type and ID on any failure, and warns once per type, naming the reference and `G
 that was the cause. Cover: the `ObjectLogTests` on a throwing `ToString()`, one that reads an
 unloaded reference, one that reads a held one, and the `ILogger` summary.
 
+Follow-up, December 2026: one unloaded reference cost the whole name, so `Mavis of Canopy` became
+`Keeper - {id}` for want of the sanctuary. `ResolveLinkedObject` now returns null while describing
+and notes the reference on the describer, which keeps the name and warns once per type;
+`LinkReadWhileDescribingException` is gone. A `ToString()` that throws on the empty reference
+still falls back, and its warning names the reference. Cover: the same tests, and one for a
+`ToString()` that dereferences the empty reference.
+
 ### A reference read without Include was a query a row, silent, synchronous and unshared (December 2026)
 
 Found by a consumer trial: a page that read a `[LinkedObject]` on every row without `Include` sent
@@ -731,6 +738,16 @@ tolerance, so it shipped in 2.26.354.2-beta.1 and was found only by measuring th
 together. The declarations are now read once per type (`IObjectSchema.DeclaredTableIndexes`), and
 both scenarios are within 0.3% of their baselines: about 8 bytes a column, the covering index's
 name each `ColumnSchema` keeps, paid when a schema is built.
+
+Follow-up, December 2026: the index PostgreSQL and SQLite kept was a cost on every write for
+nothing. The rule now takes the engine's answer (`GetCoveringTableIndex(property,
+uniqueIndexesFiltered)`): a table schema is built with the cover for every engine, and
+`SchemaManager.BuildSchema` sets each column's for the provider's dialect, so there a unique index
+of several keys covers its first key and the old column index is dropped at the next start. The
+linked collection key check in `TFM.Nucleus` keeps the rule for every engine, because a model is
+valid on all of them or none. Cover: `CoveringTableIndexTests` under the SQLite and PostgreSQL
+dialects, and `TableIndexIntegrationTests.AForeignKeyLedWithByAUniqueIndexOfSeveralKeys_KeepsItsOwnIndex_OnlyWhereUniqueIndexesAreFiltered`
+on every provider.
 
 ### `ToListAsync` streamed, so every child and included query was a command of its own (December 2026)
 
