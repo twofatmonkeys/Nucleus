@@ -227,6 +227,14 @@ answered from the index alone. SQLite has no included columns and creates the in
 used twice on the type, a property that is not a stored column, a column named twice or a long
 text key fails when the schema is built.
 
+**It indexes its first key.** A lookup by the first key alone uses the index, so a foreign key
+column or a child's `Parent` column it leads with gets no index of its own, and a linked
+collection's key it leads with counts as indexed. A unique index over several keys is the
+exception: SQL Server filters it to rows whose keys are all set, so it cannot serve a lookup by the
+first key alone, and the column keeps its own index. A column declared `Indexed = true` keeps its
+index either way, because it was asked for, and initialisation logs a warning that the table has
+two indexes on it; remove one.
+
 **How it is maintained.** The index is compared and synced like a column index. Changing its keys
 or included columns drops and creates it again, and removing the attribute drops it. Creating one
 over a large table blocks writes to the table while it builds, and the time it took is logged.
@@ -269,6 +277,11 @@ The [Relationships](relationships.md) page explains these; this is the list.
 | `[DetailedLogging]` | On a property, or on a type for every property it has: records the values in full, however long. Without it each value longer than 250 characters (`PropertyChange.CappedLength`) is cut to its first 250, followed by its length (`... (2,345 chars)`), in audit summaries and the [object log](object-log.md). Inherited. `[AbbreviatedLogging]` on a property wins. |
 | `[LinkWhenLogging]` | On a property holding another entity: each object log entry about this object is also linked to that entity, so the change shows in its history too. The link is made from the ID the property holds; the entity is never loaded for it. See [Linked objects](object-log.md#linked-objects). |
 | `[RetrieveOnDemand]` | On a child collection, makes it lazy (see [Relationship attributes](#relationship-attributes)). On any other property it has no effect. |
+
+Audit summaries and the object log name each object by its `ToString()` while the change is
+recorded, inside the save. An override must do no I/O and must not throw: read a reference in it
+with `GetLinkedID`, never through an unloaded property. One that fails is named by its type and ID
+instead, with a warning; see [How an object is named](object-log.md#how-an-object-is-named).
 
 ## The static API
 

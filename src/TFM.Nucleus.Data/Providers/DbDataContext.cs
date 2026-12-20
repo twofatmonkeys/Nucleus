@@ -597,7 +597,7 @@ namespace TFM.Nucleus.Data.Providers
         /// What the [LinkedObject] properties of the objects this context loads are read through:
         /// this context's provider, on a context of its own, for the same reason as a lazy collection.
         /// </summary>
-        private TFM.Nucleus.Abstractions.Interfaces.ILinkedObjectLoader LinkLoader => _linkLoader ??= new ProviderLinkedObjectLoader(_provider);
+        private TFM.Nucleus.Abstractions.Interfaces.ILinkedObjectLoader LinkLoader => _linkLoader ??= new ProviderLinkedObjectLoader(_provider, Root._observer?.LinkReads);
 
         IEnumerable<T> IDataContext.Load<T>(Expression expression) => Load<T>(expression);
         public INucleusCollection<T> Load<T>(Expression expression) where T : ICoreObject<T>, new()

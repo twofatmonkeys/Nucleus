@@ -72,9 +72,14 @@ namespace TFM.Nucleus.Data
             ILinkedObjectLoader? linkLoader, IReadOnlyList<IPropertySchema> excluded) where T : ICoreObject<T>, new()
         {
             ArgumentNullException.ThrowIfNull(excluded);
-            var collection = BuildAttached<T>(query, dataSet, lazyLoader, linkLoader);
+            // The rows of one load read a reference they did not include together (LinkLoadBatch).
+            var loader = query.DataTableSchema?.ObjectSchema is { } schema
+                ? LinkLoadBatch.For(linkLoader, schema, dataSet.RowCount, dataSet.LinkedDataSets.Count > 0)
+                : linkLoader;
+            var collection = BuildAttached<T>(query, dataSet, lazyLoader, loader);
+            (loader as LinkLoadBatch)?.SetRows(collection);
             foreach (var obj in collection)
-                Complete(obj, excluded, linkLoader);
+                Complete(obj, excluded, loader);
             return collection;
         }
 

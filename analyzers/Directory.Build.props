@@ -1,0 +1,19 @@
+<Project>
+
+  <!-- Chain up to the repo root props for the shared metadata and code style. Not through
+       src\Directory.Build.props: an analyzer is not a package of its own, so none of the packing
+       or package validation settings apply. Recorded in AGENTS.md as a deviation. -->
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)..'))" />
+
+  <!-- A compiler loads an analyzer, so it targets netstandard2.0 whatever the packages it ships
+       in target, and it is packed into TFM.Nucleus (analyzers/dotnet/cs) rather than on its own. -->
+  <PropertyGroup>
+    <TargetFrameworks></TargetFrameworks>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <IsRoslynComponent>true</IsRoslynComponent>
+    <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+
+</Project>

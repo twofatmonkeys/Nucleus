@@ -131,6 +131,9 @@ namespace TFM.Nucleus.IntegrationTests.Postgres
     public sealed class PostgresNestedIncludeIntegrationTests(PostgresFixture fixture) : NestedIncludeIntegrationTests(fixture);
 
     [Collection(PostgresCollection.Name)]
+    public sealed class PostgresLinkedObjectBatchIntegrationTests(PostgresFixture fixture) : LinkedObjectBatchIntegrationTests(fixture);
+
+    [Collection(PostgresCollection.Name)]
     public sealed class PostgresLoadHookIntegrationTests(PostgresFixture fixture) : LoadHookIntegrationTests(fixture);
 
     [Collection(PostgresCollection.Name)]

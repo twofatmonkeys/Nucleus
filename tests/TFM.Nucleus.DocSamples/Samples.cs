@@ -128,6 +128,18 @@ namespace PortlyPrimate
             #endregion
         }
 
+        public static void FailOnLazyLinkReads(IServiceCollection services)
+        {
+            #region lazy-link-reads
+            // In a test host: a listing that reads a reference it did not include fails the test.
+            services.AddNucleus(options =>
+            {
+                options.ReadOnlySchema = false;
+                options.LazyLinkReads = LazyLinkReadPolicy.Throw;
+            });
+            #endregion
+        }
+
         public static void WithoutUsers(IServiceCollection services)
         {
             #region bypass-user-registration
@@ -419,6 +431,26 @@ namespace PortlyPrimate
             Assert.Equal("Mavis", keeper!.Name);
             Assert.Equal(1, naps);
             return loaded;
+        }
+
+        public async Task<int> LinkedObjectReadsAsync(Resident resident, CancellationToken ct)
+        {
+            var loaded = await data.LoadByIDAsync<Resident>(resident.ID, ct) ?? throw new InvalidOperationException("Brenda is missing.");
+            #region linked-object-reads
+            // The keeper's ID as the resident holds it: no query, whether or not the load included
+            // the keeper. ToString, Validate and code that matches rows by keeper read it this way.
+            Guid? keeperId = loaded.GetLinkedID(r => r.Keeper);
+
+            // The keeper on the asynchronous path, kept on the resident: reading Keeper after it runs no query.
+            var keeper = await loaded.LoadLinkAsync(r => r.Keeper, ct);
+
+            // The keepers of rows already in hand, in one query. A listing includes them instead.
+            var troop = await data.Get<Resident>().Where(r => r.TroopId == loaded.TroopId).ToListAsync(ct);
+            await troop.LoadLinkAsync(r => r.Keeper, ct);
+            #endregion
+            Assert.Equal(keeper!.ID, keeperId);
+            Assert.Same(keeper, loaded.Keeper);
+            return troop.Count(r => r.Keeper != null);
         }
 
         public async Task<long> ChildQueryAsync(Resident resident, CancellationToken ct)

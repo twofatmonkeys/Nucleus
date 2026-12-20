@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using Microsoft.Extensions.Logging;
 
 namespace TFM.Nucleus
 {
@@ -83,7 +84,10 @@ namespace TFM.Nucleus
         /// An entry for each root, child, link and member the save wrote that was new or had
         /// changes of its own, and one for each stored child or member it removed.
         /// </summary>
-        public static void AddSave(List<ObjectLogDraft> entries, IEnumerable<ICoreObject?> roots)
+        /// <param name="entries">Where the entries go.</param>
+        /// <param name="roots">The objects the save was given.</param>
+        /// <param name="logger">Told, once per type, of an object whose <c>ToString()</c> failed.</param>
+        public static void AddSave(List<ObjectLogDraft> entries, IEnumerable<ICoreObject?> roots, ILogger? logger = null)
         {
             List<ICoreObject>? reaching = null;
             foreach (var root in roots)
@@ -94,30 +98,30 @@ namespace TFM.Nucleus
                 if (SaveGraph.CanReachDependents(root))
                     (reaching ??= []).Add(root);
                 else
-                    AddWrite(entries, root);
+                    AddWrite(entries, root, logger);
             }
             if (reaching is null)
                 return;
             var graph = SaveGraph.Walk(reaching);
             foreach (var root in graph.Roots)
-                AddWrite(entries, root);
+                AddWrite(entries, root, logger);
             foreach (var child in graph.Children)
-                AddWrite(entries, child);
+                AddWrite(entries, child, logger);
             foreach (var link in graph.Links)
-                AddWrite(entries, link);
+                AddWrite(entries, link, logger);
             foreach (var member in graph.Members)
-                AddWrite(entries, member);
+                AddWrite(entries, member, logger);
             foreach (var removed in graph.Removed)
-                AddDeleted(entries, removed, ObjectLogKind.Removed);
+                AddDeleted(entries, removed, ObjectLogKind.Removed, logger);
             foreach (var removed in graph.RemovedMembers)
-                AddDeleted(entries, removed, ObjectLogKind.Removed);
+                AddDeleted(entries, removed, ObjectLogKind.Removed, logger);
         }
 
         /// <summary>An entry for each object a delete by object removed.</summary>
-        public static void AddDeleted(List<ObjectLogDraft> entries, IEnumerable<ICoreObject> objects)
+        public static void AddDeleted(List<ObjectLogDraft> entries, IEnumerable<ICoreObject> objects, ILogger? logger = null)
         {
             foreach (var obj in objects)
-                AddDeleted(entries, obj, ObjectLogKind.Deleted);
+                AddDeleted(entries, obj, ObjectLogKind.Deleted, logger);
         }
 
         /// <summary>
@@ -153,7 +157,7 @@ namespace TFM.Nucleus
             return entry;
         }
 
-        private static void AddWrite(List<ObjectLogDraft> entries, ICoreObject obj)
+        private static void AddWrite(List<ObjectLogDraft> entries, ICoreObject obj, ILogger? logger)
         {
             // Asked of the type first, so a suppressed type allocates nothing.
             if (obj.ObjectSchema.SuppressLogging)
@@ -163,10 +167,10 @@ namespace TFM.Nucleus
             if (!isNew && changes.Count == 0)
                 return;
             // A create's values are in the JSON; the sentence names the object, as the audit summary does.
-            var text = new StringBuilder(isNew ? "Created " : "Updated ").Append(obj.ToString());
+            var text = new StringBuilder(isNew ? "Created " : "Updated ").Append(ObjectDescriber.Describe(obj, logger));
             if (!isNew)
                 foreach (var change in changes)
-                    text.Append(", ").Append(change.ToString());
+                    text.Append(", ").Append(ObjectDescriber.Describe(change, obj, logger));
             text.Append('.');
             var entry = new ObjectLogDraft(isNew ? ObjectLogKind.Created : ObjectLogKind.Updated, text.ToString(), TypeName(obj), obj.ID)
             {
@@ -176,13 +180,14 @@ namespace TFM.Nucleus
             entries.Add(entry);
         }
 
-        private static void AddDeleted(List<ObjectLogDraft> entries, ICoreObject obj, ObjectLogKind kind)
+        private static void AddDeleted(List<ObjectLogDraft> entries, ICoreObject obj, ObjectLogKind kind, ILogger? logger)
         {
             if (obj.ObjectSchema.SuppressLogging)
                 return;
+            var name = ObjectDescriber.Describe(obj, logger);
             var text = kind == ObjectLogKind.Removed && Owner(obj) is { } owner
-                ? $"Removed {obj} from {owner}."
-                : $"{(kind == ObjectLogKind.Removed ? "Removed" : "Deleted")} {obj}.";
+                ? $"Removed {name} from {(owner is ICoreObject held ? ObjectDescriber.Describe(held, logger) : owner)}."
+                : $"{(kind == ObjectLogKind.Removed ? "Removed" : "Deleted")} {name}.";
             var entry = new ObjectLogDraft(kind, text, TypeName(obj), obj.ID);
             AddLinks(entry, obj);
             entries.Add(entry);

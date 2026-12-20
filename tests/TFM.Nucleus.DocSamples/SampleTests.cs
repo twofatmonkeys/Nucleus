@@ -65,6 +65,7 @@ namespace PortlyPrimate
 
             var brenda = await Samples.LazyAndLinkedAsync(Ct);
             Assert.True(await Samples.LoadOptionsAsync(brenda.ID, Ct) >= 3);
+            Assert.Equal(1, await Samples.LinkedObjectReadsAsync(brenda, Ct));
             Assert.Equal(2, await Samples.ChildQueryAsync(brenda, Ct));
             Assert.Equal(1, await Samples.NestedIncludeAsync(Ct));
             Assert.Equal(0, await Samples.RemoveChildAsync(brenda, Ct));
@@ -163,6 +164,16 @@ namespace PortlyPrimate
             // Resolving a bypassing manager would publish it as the ambient runtime; the unit tests resolve one.
             using var bypassing = Register(Registration.WithoutUsers).BuildServiceProvider();
             Assert.True(bypassing.GetRequiredService<Microsoft.Extensions.Options.IOptions<NucleusOptions>>().Value.BypassUserRegistration);
+        }
+
+        [Fact]
+        public void LazyLinkReads_CanBeMadeToFail()
+        {
+            var services = new ServiceCollection();
+            Registration.FailOnLazyLinkReads(services);
+            using var provider = services.BuildServiceProvider();
+
+            Assert.Equal(LazyLinkReadPolicy.Throw, provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<NucleusOptions>>().Value.LazyLinkReads);
         }
 
         [Fact]

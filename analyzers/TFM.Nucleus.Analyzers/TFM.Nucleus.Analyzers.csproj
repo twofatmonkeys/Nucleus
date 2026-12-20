@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The modelling rules as compiler diagnostics, shipped inside the TFM.Nucleus package. Shared
+    settings live in ..\Directory.Build.props.
+  -->
+
+  <PropertyGroup>
+    <RootNamespace>TFM.Nucleus.Analyzers</RootNamespace>
+    <Description>Roslyn analyzers for the Nucleus modelling rules, packed into TFM.Nucleus.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- 4.8 is the compiler of the .NET 8 SDK, the oldest a consumer builds with; a newer compiler
+         loads an analyzer built against an older one, not the other way round. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.8.0" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.CodeAnalysis.Analyzers" Version="3.3.4" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AdditionalFiles Include="AnalyzerReleases.Shipped.md" />
+    <AdditionalFiles Include="AnalyzerReleases.Unshipped.md" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="TFM.Nucleus.Analyzers.Tests" />
+  </ItemGroup>
+
+</Project>

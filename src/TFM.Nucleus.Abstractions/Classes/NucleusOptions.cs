@@ -43,5 +43,55 @@ namespace TFM.Nucleus
 
         /// <summary>Minimum level for host log entries persisted by the Nucleus logger provider (AddNucleusLogging).</summary>
         public LogLevel LogEntityMinimumLevel { get; set; } = LogLevel.Warning;
+
+        /// <summary>
+        /// What happens when a <c>[LinkedObject]</c> the load did not include is first read, on the
+        /// synchronous path, on one of several rows of a load that hold it. Nucleus reads it for
+        /// every such row in one query whatever this says; a listing that reads it should still
+        /// <c>Include</c> it, which reads it in the load's own round trip. <see cref="LazyLinkReadPolicy.Warn"/>
+        /// by default. A reference to a <c>[Cacheable]</c> type, a child's parent and an explicit
+        /// <c>LoadLinkAsync</c> are never reported.
+        /// </summary>
+        public LazyLinkReadPolicy LazyLinkReads { get; set; } = LazyLinkReadPolicy.Warn;
+    }
+
+    /// <summary>What a read of a <c>[LinkedObject]</c> the load did not include does (<see cref="NucleusOptions.LazyLinkReads"/>).</summary>
+    public enum LazyLinkReadPolicy
+    {
+        /// <summary>Reads it, for every row of the load in one query, and says nothing.</summary>
+        Allow,
+
+        /// <summary>Reads it as <see cref="Allow"/> does, and logs a warning once per type and property.</summary>
+        Warn,
+
+        /// <summary>Throws <see cref="LinkNotIncludedException"/> instead of reading it, so a missing <c>Include</c> fails a test.</summary>
+        Throw,
+    }
+
+    /// <summary>
+    /// A <c>[LinkedObject]</c> the load did not include was read on one of several rows of the load
+    /// that hold it, under <see cref="LazyLinkReadPolicy.Throw"/>. Include it in the load.
+    /// </summary>
+    public class LinkNotIncludedException : NucleusException
+    {
+        public LinkNotIncludedException(Type entityType, string propertyName, int rows)
+            : base($"{entityType?.Name}.{propertyName} was read on a load of {rows} {entityType?.Name} rows that did not include it. " +
+                   $"Include it in the load (Include(x => x.{propertyName})), or set NucleusOptions.LazyLinkReads to allow the read.")
+        {
+            ArgumentNullException.ThrowIfNull(entityType);
+            ArgumentNullException.ThrowIfNull(propertyName);
+            EntityType = entityType;
+            PropertyName = propertyName;
+            Rows = rows;
+        }
+
+        /// <summary>The type whose property was read.</summary>
+        public Type EntityType { get; }
+
+        /// <summary>The <c>[LinkedObject]</c> property that was read.</summary>
+        public string PropertyName { get; }
+
+        /// <summary>How many rows of the load hold an unread reference in the property.</summary>
+        public int Rows { get; }
     }
 }

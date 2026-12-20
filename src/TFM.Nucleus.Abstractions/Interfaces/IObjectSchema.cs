@@ -111,6 +111,28 @@ namespace TFM.Nucleus
         public IPropertySchema GetLinkedCollectionKey(IPropertySchema collection) =>
             throw new NotSupportedException($"{GetType().Name} has no linked collections.");
 
+        /// <summary>
+        /// The name of the first <c>[TableIndex]</c> on the type (by name) that serves a lookup by
+        /// <paramref name="property"/> alone, or null when none does. An index serves it when the
+        /// property is its first key and it is not a unique index of several keys: a unique index
+        /// covers only rows whose keys are all set where the engine filters it, so a lookup by the
+        /// first key alone cannot use it. A column such an index covers needs no index of its own:
+        /// a foreign key or a child's parent column gets none, and a linked collection's key counts
+        /// as indexed.
+        /// </summary>
+        public string? GetCoveringTableIndex(IPropertySchema property)
+        {
+            ArgumentNullException.ThrowIfNull(property);
+            string? covering = null;
+            foreach (var attribute in Type.GetCustomAttributes(typeof(TFM.Nucleus.Data.TableIndexAttribute), inherit: true))
+                if (attribute is TFM.Nucleus.Data.TableIndexAttribute { Keys.Length: > 0 } index
+                    && index.Keys[0] == property.Name
+                    && (!index.Unique || index.Keys.Length == 1)
+                    && (covering is null || string.CompareOrdinal(index.Name, covering) < 0))
+                    covering = index.Name;
+            return covering;
+        }
+
         public Task<IDictionary> Extract(DbDataReader reader, CancellationToken token);
 
         public IObjectSchema GetObjectSchema(Type type);

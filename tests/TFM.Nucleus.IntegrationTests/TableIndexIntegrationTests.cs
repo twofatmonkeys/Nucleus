@@ -18,6 +18,9 @@
         private const string PathIndex = $"NIX_{PathTable}_KeyPath";
         private const string ChildTable = "tbl_TFM_Nucleus_IntegrationTests_IntRosterLine";
         private const string ParentIndex = $"NCI_{ChildTable}_Parent";
+        private const string PetTable = "tbl_TFM_Nucleus_IntegrationTests_IntCoveredPet";
+        private const string PetKeeperIndex = $"NCI_{PetTable}_Keeper";
+        private const string PetCoveringIndex = $"NIX_{PetTable}_KeeperName";
 
         protected static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -109,6 +112,33 @@
             {
                 if (await ScalarAsync(IndexColumnsSql(ChildTable, ParentIndex)) is null or DBNull)
                     using (await Fixture.StartStackAsync(_ => { })) { }
+            }
+        }
+
+        [Fact]
+        public async Task CoveredForeignKey_HasNoIndexOfItsOwn_AndAnOldOneIsDroppedOnStart()
+        {
+            Fixture.RequireSettings();
+            using var schema = await Fixture.SchemaLockAsync();
+            Assert.Equal("Keeper,Name", await ScalarAsync(IndexColumnsSql(PetTable, PetCoveringIndex)));
+            Assert.True(await ScalarAsync(IndexColumnsSql(PetTable, PetKeeperIndex)) is null or DBNull);
+
+            // The index the column had before a [TableIndex] led with it.
+            await ExecuteAsync(CreatePlainIndexSql(PetTable, PetKeeperIndex, "Keeper"));
+            try
+            {
+                Assert.NotEqual(DataProviderStatus.Ok, Fixture.Provider!.CheckSchemaIsCurrent());
+
+                using var stack = await Fixture.StartStackAsync(_ => { });
+
+                Assert.Equal(DataProviderStatus.Ok, stack.Provider.Status);
+                Assert.True(await ScalarAsync(IndexColumnsSql(PetTable, PetKeeperIndex)) is null or DBNull);
+                Assert.Equal(DataProviderStatus.Ok, await stack.Provider.CheckSchemaIsCurrentAsync());
+            }
+            finally
+            {
+                if (await ScalarAsync(IndexColumnsSql(PetTable, PetKeeperIndex)) is not (null or DBNull))
+                    await ExecuteAsync(DropIndexSql(PetTable, PetKeeperIndex));
             }
         }
 
