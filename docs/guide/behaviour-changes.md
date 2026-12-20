@@ -3,6 +3,20 @@
 What changed in behaviour, newest first, one section per piece of work. When upgrading, read down
 from the top until you reach a section you have already taken.
 
+## The modelling rules ship with the packages
+
+- **`TFM.Nucleus` carries an analyzer.** Every project that references it, and declares entities,
+  now gets two warnings where the code breaks a modelling rule: NUC001 for a reference stored as a
+  raw `Guid` ID, and NUC002 for a collection's members saved one at a time in a loop. See
+  [The analyzer](modelling.md#the-analyzer).
+- **A build that treats warnings as errors fails on them** until the code is changed, or their
+  severity is lowered in `.editorconfig` (`dotnet_diagnostic.NUC001.severity = suggestion`) while
+  the entities move over. A project with many raw ID columns will see many at once.
+- **[Modelling rules](modelling.md)** is a new guide page, the rules in full, and every package
+  carries it as `docs/modelling.md`. The README lists them in short.
+- **What to change:** read the warnings. Each names the reference to make a `[LinkedObject]`, or the
+  root to save instead of its members.
+
 ## An object's name in a log is guarded
 
 - **A `ToString()` that throws no longer costs the save its object log entries.** It used to drop
