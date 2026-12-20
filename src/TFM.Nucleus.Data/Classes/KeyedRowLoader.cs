@@ -63,16 +63,18 @@ namespace TFM.Nucleus.Data
         /// <summary>
         /// Runs the load hooks of the loaded rows a holder took, now that it has bound them. A row
         /// whose ID the holder already held (one added since) was not taken, and is not a loaded
-        /// object of the holder, so its hook does not run.
+        /// object of the holder, so its hook does not run. <paramref name="container"/> is the
+        /// collection the rows were read into, which outlives this call: the batch over them finds
+        /// them through it.
         /// </summary>
-        public static void CompleteTaken(IEnumerable<ICoreObject> held, List<ICoreObject> loaded, ILinkedObjectLoader linkLoader)
+        public static void CompleteTaken(IEnumerable<ICoreObject> held, System.Collections.IEnumerable container, List<ICoreObject> loaded, ILinkedObjectLoader linkLoader)
         {
             if (loaded.Count == 0)
                 return;
             var taken = new HashSet<ICoreObject>(held, ReferenceEqualityComparer.Instance);
             // The rows were read into their holder, so a child's parent is the holder itself.
             var loader = LinkLoadBatch.For(linkLoader, loaded[0].ObjectSchema, loaded.Count, linkedResults: true, parentsHeld: true)!;
-            (loader as LinkLoadBatch)?.SetRows(loaded);
+            (loader as LinkLoadBatch)?.SetRows(container);
             foreach (var row in loaded)
                 if (taken.Contains(row))
                     ChildGraphBinder.Complete(row, [], loader);

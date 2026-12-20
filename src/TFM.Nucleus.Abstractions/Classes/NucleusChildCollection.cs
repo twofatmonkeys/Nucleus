@@ -40,11 +40,21 @@ namespace TFM.Nucleus
         public bool IsLoaded => _isLoaded;
 
         /// <summary>
-        /// Loads the collection when it was excluded, merging any children added since; does
-        /// nothing when it is already loaded. Goes through the ambient runtime.
+        /// Loads the collection when it was excluded or is lazy, merging any children added since;
+        /// does nothing when it is already loaded. It reads through the stack (manager or context)
+        /// that loaded the parent, so the rows come from the parent's database. Throws when the
+        /// parent was not loaded through one; load such a collection with the manager's
+        /// <c>LoadChildCollectionAsync</c>.
         /// </summary>
         public Task LoadAsync(CancellationToken cancellationToken = default) =>
-            _isLoaded ? Task.CompletedTask : NucleusRuntime.Current.LoadChildCollectionAsync(this, cancellationToken);
+            _isLoaded ? Task.CompletedTask : ParentLoader().LoadChildCollectionAsync(this, cancellationToken);
+
+        /// <summary>The loader of the stack that loaded the parent; throws when there is none.</summary>
+        private ILinkedObjectLoader ParentLoader() =>
+            CastParent.LinkedObjectLoader
+            ?? throw new InvalidOperationException(
+                $"This {typeof(TParent).Name} was not loaded through a manager or context, so its {typeof(TChild).Name} children have no database to load from. " +
+                "Load the collection with the manager's LoadChildCollectionAsync, or load the parent through a manager or context.");
 
         /// <summary>
         /// Makes sure the collection's stored children are here: a lazy collection loads them,
@@ -60,12 +70,12 @@ namespace TFM.Nucleus
                 {
                     if (!_isLoaded)
                     {
-                        // The loader of the stack that loaded the parent; the ambient runtime
-                        // only when the collection was marked lazy without one.
+                        // The loader the load marked it lazy with, else the one its parent is bound
+                        // to: always the stack that loaded the parent, never the ambient runtime.
                         if (_lazyLoader is { } load)
                             load(this);
                         else
-                            NucleusRuntime.Current.LoadChildCollection(this);
+                            ParentLoader().LoadChildCollection(this);
                     }
                 }
                 if (_isLoaded)

@@ -13,24 +13,15 @@ noted otherwise. Everything under "Open" is still true of the code.
 A review of the guide against the code before the release found these in the code, not the pages.
 Each that changes what a consumer writes is in the guide's known limits.
 
-- **`NucleusOptions.EnableAuditLogging = false` does not silence the summaries.**
-  `ObjectDataManager.AuditLoggerFor` returns the manager's own logger instead of null when the
-  option is off, against its own comment, so `CoreObject.LogChanges` still writes "Created" and
-  "Updated" at Information, under the manager's category. No test sets the option.
-- **`ColumnDataType.Binary` and `LargeBinary` fail the schema build.** `ColumnSchema.IntentOf`
-  maps only `NotSpecified`, `Date`, `Integer` and `Unicode`; the other two throw "Unknown property
-  type". Either map them or mark them obsolete.
-- **A child collection's `LoadAsync()` goes through the ambient runtime**
-  (`NucleusRuntime.Current.LoadChildCollectionAsync`), while its implicit lazy read and a linked
-  collection's load go through the stack that loaded the parent. In a process with more than one
-  manager it can read from the wrong database.
-- **A test stack's manager is built bare** (`NucleusTestDatabase` builds it with no logger, the
-  default options and no object log sink), so a store's tests cannot set `LazyLinkReads = Throw`
-  through the stack, and the manager's warnings never reach `NucleusTestStack.Log`. Documented in
-  the testing guide; `StartStackAsync` could take the `NucleusOptions` and pass the logger.
-- **A row of a load keeps the load's other rows in memory** through the `LinkLoadBatch` it is bound
-  to, until a reference is first read and then until every reference of its type has been. By
-  design for now; holding the rows weakly would lift it.
+- **`NucleusOptions.EnableAuditLogging = false` still writes the summaries: by design.** The option
+  routes the application-level change summaries, per entity category at `AuditLogLevel` when on
+  and under the manager's category at Information when off; it never silenced them, and the object
+  log is `EnableObjectLog`. The XML on both options, `ObjectDataManager.AuditLoggerFor`'s comment
+  (which said null when off) and the getting-started options table now say so.
+- **A test stack's manager logged nothing: fixed.** `NucleusTestDatabase` now builds it with the
+  stack's logger, logger factory and registered `NucleusOptions`, so its warnings reach
+  `NucleusTestStack.Log` (`LinkedObjectBatchIntegrationTests.ATestStacksManager_LogsTheWarningToTheStack`).
+  It still keeps no object log, and a test that needs other options builds its own container.
 - **A predicate term that does not translate is wrapped.** `ExpressionParser.ParseExpressionToQuery`
   rethrows every failure as `InvalidOperationException("Failed to parse expression to query")`,
   with the `NotSupportedException` naming the term as its inner exception. The querying guide now
@@ -570,6 +561,49 @@ What the failure contract below ("A database failure was a bare Exception") does
 
 ## Fixed
 
+### A row of a load kept the load's other rows alive (December 2026)
+
+Found by the final documentation review: every row of a load held its `LinkLoadBatch`, and the
+batch held the load's rows strongly until a reference was read and then by type until every
+reference of the type had been, so keeping one row of a large load kept them all. Speed came
+first, then size, so the batch now costs one `WeakReference` to the load's container at load and
+nothing else until a reference is read: it then walks the load once, records the unloaded IDs per
+type and property, and keeps no row. The container is one the caller keeps: the load's own
+collection, the collection a lazy or linked collection's rows were read into, or, for the entities
+a batched read loads, a `LoadedEntities` result the asking batch holds, so references they hold in
+turn still batch. When the container is gone (a `LoadByID` hands back the row), the walk starts
+from the root the reading row belongs to. The alternative, a snapshot of the IDs at every load, was
+not built: it would cost every load, read or not. Cover: the memory tests in
+`LinkedObjectBatchTests`, which let a load go and check a kept row does not keep the others. Read
+suites: every scenario within its baseline; "children by parent x20", a load of standalone
+children whose parent reads batch, rose 0.2% to 0.6% (about 40 bytes a load, the weak reference).
+
+### A child collection's `LoadAsync()` went through the ambient runtime (December 2026)
+
+Found by the final documentation review: `NucleusChildCollection.LoadAsync` called
+`NucleusRuntime.Current`, and a lazy collection marked without a loader fell back to it, while a
+linked collection and a lazy collection's ordinary read went through the stack that loaded the
+parent. In a process with more than one manager it could read from the wrong database.
+`ILinkedObjectLoader` now carries `LoadChildCollection` and `LoadChildCollectionAsync` (the
+manager's existing members implement them; `ProviderLinkedObjectLoader` and `LinkLoadBatch` too),
+`ChildGraphBinder` binds the loader to every loaded object with child collections, and the
+collection loads through its parent's loader, or throws when the parent was not loaded through a
+manager or context. `IObjectDataManager.LoadChildCollectionAsync` still loads any collection.
+Cover: `ChildCollectionStackTests`, and
+`ChildModelIntegrationTests.AnExcludedCollection_LoadsThroughTheManagerThatLoadedItsParent` on
+every provider, whose stacks publish no ambient runtime.
+
+### `ColumnDataType.Binary` and `LargeBinary` failed the schema build (December 2026)
+
+Found by the final documentation review: `ColumnSchema.IntentOf` mapped only `NotSpecified`,
+`Date`, `Integer` and `Unicode`, so either value threw "Unknown property type". Both now map to the
+binary intent every provider already writes. `Binary` is bounded, `varbinary(8000)` unless a length
+is given (`ColumnSchema.DefaultBoundedBinaryLength`); `LargeBinary` is unlimited whatever length is
+given. Both are refused on a property that is not `byte[]`, and `ExternalStorage` is refused on a
+bounded `Binary`, because SQL Server keeps externally stored bytes in FILESTREAM, which needs
+`varbinary(max)`. PostgreSQL's `bytea` and SQLite's `BLOB` have no length. Cover:
+`BinaryColumnTests`, and `BinaryColumnIntegrationTests` on every provider.
+
 ### An enum could only be stored as its number (December 2026)
 
 Found by a consumer trial: a data layer whose tables store kinds as text (`'Bank'`, `'Card'`),
@@ -652,7 +686,7 @@ every row of the type that holds it unread in one `ILinkedObjectLoader.LoadLinke
 manager's is one load by `ids.Contains(x.ID)`, or the cache for a `[Cacheable]` type), keeps what
 it found by ID, and lets each row take its entity on its own read, so rows share an instance and
 the batch never takes another row's lock. A row not found reads as null once and is looked for on
-its own after. The rows are let go once their type has had every reference read.
+its own after. The batch keeps no row (see the next finding).
 
 The first version cost every lazy collection's first read about 560 to 680 bytes (read suites,
 "lazy first read x20" up 1.7% to 2.7% and "children by parent x20" up 1.4% to 1.9% on every

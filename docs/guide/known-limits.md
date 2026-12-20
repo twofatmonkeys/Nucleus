@@ -11,12 +11,7 @@ limits by design, described here.
   has fails the read; and moving an existing column between a number and a name is refused by the
   schema update, so the values are moved by hand, through a new column. See
   [Enums stored as their names](entities.md#enums-stored-as-their-names).
-- **`ColumnDataType.Binary` and `LargeBinary` fail the schema build.** They are in the enum but no
-  provider maps them; a `byte[]` property with no `DataType` is a binary column.
 
-- **`EnableAuditLogging = false` does not silence the change summaries.** They are still written,
-  at Information, under the `ObjectDataManager` category rather than the entity's. Filter that
-  category in the host's logging configuration until it is fixed.
 - **The parameterless `AddNucleus()` makes the schema writable.** `ReadOnlySchema` is `true` by
   default, but that overload sets it `false`, so the shortest registration creates and updates
   tables. Use `AddNucleus(o => o.ReadOnlySchema = true)` where the schema must not change.
@@ -125,12 +120,12 @@ limits by design, described here.
   its first read blocks the thread for the round trip. On the asynchronous path, `Include` it in the
   load or read it with `LoadLinkAsync`. On a load of several rows the first read is one query for
   every row of the load, but a stream's rows each read their own.
-- **A row of a load keeps the load's other rows in memory** until a reference is first read on it,
-  and then until every reference of its type has been read: the rows share what reads their
-  references together. Keeping one row of a large load that never reads a reference keeps them all.
-- **A child collection's `LoadAsync()` goes through the ambient runtime**, not the stack that loaded
-  the parent, as its implicit read and a linked collection's do. In a process with more than one
-  manager, load it with the manager's `LoadChildCollectionAsync(collection, token)`.
+- **Rows read their references together only while the load is in use.** The batch that reads a
+  reference for every row of a load holds the load's collection weakly, so a row kept does not keep
+  the rest. A caller that lets the collection go and keeps only some rows before reading a
+  reference gets those references one query a row, with no `LazyLinkReads` warning; rows a kept
+  root holds (a `LoadByID`'s children) are still found through it. Keep the collection while you
+  read, or `Include` what you read.
 - **On SQL Server, reads wait behind saves.** Under the default locking read committed, a load
   whose condition has no index scans its table and waits for any row a concurrent save holds,
   until that save commits. It no longer deadlocks, but it waits. Index the columns you filter by,

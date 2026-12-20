@@ -45,11 +45,11 @@ Five things to know when using it:
 - **The schema lock is not reentrant.** Take it once per test, around the whole change.
 - **A stack does not publish the ambient runtime** that the static `CoreObject` API uses. Give the
   code under test the stack's `Manager`.
-- **The stack's manager is built bare:** with no logger, the default `NucleusOptions` and no object
-  log. So `LazyLinkReads` is `Warn` and says nothing, a test cannot set it to `Throw` through the
-  stack, the manager's own warnings do not reach `Log`, and nothing is written to the object log.
-  A test of any of these builds its own container with `AddNucleus`, `AddNucleusData` and the
-  database's `AddProvider`.
+- **The stack's manager logs to the stack.** Its warnings, such as a reference read without
+  `Include` on several rows (`LazyLinkReads`), are in `Log` with the provider's. It runs with the
+  default `NucleusOptions` and keeps no object log, so a test writes no log rows. A test that needs
+  other options, `LazyLinkReads = Throw` say, or the object log, builds its own container with
+  `AddNucleus`, `AddNucleusData` and the database's `AddProvider`.
 
 A PostgreSQL stack sets `MaxConnectionPoolSize` to 20 before the test's own options run, so a test
 can still change it. At the provider default of 100, one process could take every connection the

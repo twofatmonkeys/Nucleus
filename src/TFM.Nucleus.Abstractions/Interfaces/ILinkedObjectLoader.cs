@@ -61,5 +61,18 @@ namespace TFM.Nucleus.Abstractions.Interfaces
         /// <inheritdoc cref="LoadLinkedCollection"/>
         Task LoadLinkedCollectionAsync(INucleusLinkedCollection collection, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException($"{GetType().Name} cannot load linked collections.");
+
+        /// <summary>
+        /// Loads a child collection of an object this loader's stack loaded, excluded from its load or
+        /// lazy, on the synchronous path, from the database that object came from; does nothing when
+        /// it is loaded. A collection reads through the loader its parent is bound to, never the
+        /// ambient runtime, so a process with several managers reads each from its own database.
+        /// </summary>
+        void LoadChildCollection(INucleusChildCollection collection) =>
+            throw new NotSupportedException($"{GetType().Name} cannot load child collections.");
+
+        /// <inheritdoc cref="LoadChildCollection"/>
+        Task LoadChildCollectionAsync(INucleusChildCollection collection, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException($"{GetType().Name} cannot load child collections.");
     }
 }

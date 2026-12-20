@@ -140,8 +140,9 @@ namespace TFM.Nucleus.Data
                         foreach (var member in collection.Members)
                             RunLoadHooks(member, linkLoader);
             // A child loaded on its own holds its parent's ID until the parent is read, and loads it
-            // through this loader like a link; one loaded with its parent never reads through it.
-            if (linkLoader is not null && (schema.HasLinkedObjects || schema.HasLinkedCollections || schema.HasParentObject))
+            // through this loader like a link; one loaded with its parent never reads through it. A
+            // parent's child collections load through it too, excluded or lazy.
+            if (linkLoader is not null && (schema.HasLinkedObjects || schema.HasLinkedCollections || schema.HasParentObject || schema.HasNucleusChildCollections))
                 obj.BindLinkedObjectLoader(linkLoader);
             obj.OnAfterLoadFromDB();
         }

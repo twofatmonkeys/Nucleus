@@ -51,6 +51,9 @@ namespace TFM.Nucleus.IntegrationTests.Postgres
     public sealed class PostgresEnumWhereIntegrationTests(PostgresFixture fixture) : EnumWhereIntegrationTests(fixture);
 
     [Collection(PostgresCollection.Name)]
+    public sealed class PostgresBinaryColumnIntegrationTests(PostgresFixture fixture) : BinaryColumnIntegrationTests(fixture);
+
+    [Collection(PostgresCollection.Name)]
     public sealed class PostgresEnumAsTextIntegrationTests(PostgresFixture fixture) : EnumAsTextIntegrationTests(fixture)
     {
         protected override string ReplaceWithNumberColumnSql(string table, string column) =>

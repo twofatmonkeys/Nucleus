@@ -58,6 +58,9 @@ namespace TFM.Nucleus.IntegrationTests.Sqlite
     public sealed class SqliteEnumWhereIntegrationTests(SqliteFixture fixture) : EnumWhereIntegrationTests(fixture);
 
     [Collection(SqliteCollection.Name)]
+    public sealed class SqliteBinaryColumnIntegrationTests(SqliteFixture fixture) : BinaryColumnIntegrationTests(fixture);
+
+    [Collection(SqliteCollection.Name)]
     public sealed class SqliteEnumAsTextIntegrationTests(SqliteFixture fixture) : EnumAsTextIntegrationTests(fixture)
     {
         protected override string ReplaceWithNumberColumnSql(string table, string column) =>

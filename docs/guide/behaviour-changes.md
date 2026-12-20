@@ -3,6 +3,25 @@
 What changed in behaviour, newest first, one section per piece of work. When upgrading, read down
 from the top until you reach a section you have already taken.
 
+## Follow-ups from the documentation review
+
+- **`ColumnDataType.Binary` and `LargeBinary` work.** They failed the schema build. `Binary` is a
+  bounded binary column (`varbinary(8000)` on SQL Server unless a length is given) and
+  `LargeBinary` an unlimited one. Both are for a `byte[]` property only.
+- **A child collection loads through the stack that loaded its parent.** `LoadAsync()` on an
+  excluded or lazy collection, and a lazy collection's first read, use the manager or context that
+  loaded the parent, never the ambient runtime. A collection whose parent was loaded through
+  neither now throws `InvalidOperationException` instead of using the ambient runtime; load it with
+  `IObjectDataManager.LoadChildCollectionAsync`. `ILinkedObjectLoader` has two new members with
+  default bodies that throw `NotSupportedException`.
+- **A row kept from a load no longer keeps the rest of the load in memory.** References are still
+  read for every row together while the load's collection, or a root it returned, is in use.
+- **A test stack's manager logs to the stack.** Its warnings are in `NucleusTestStack.Log`
+  (`TFM.Nucleus.Testing`). A store test that asserts the log holds no warning may now see one, such
+  as a reference read without `Include`.
+- **`EnableAuditLogging` is described as it works:** it routes the change summaries, per entity
+  category or under the manager's, and never silenced them. No behaviour changed.
+
 ## Enums stored as their names
 
 - **`[DatabaseColumn(EnumAsText = true)]`**, new, stores an enum property as its member's name in a

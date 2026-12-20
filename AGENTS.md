@@ -325,7 +325,10 @@ collection by property name, which drops its query and marks the collection unlo
 `IncludeChildCollection` puts it back, and `ChildGraphBinder` marks it lazy with the loader of the
 stack that loaded the parent (`ChildCollectionLoader` over that manager's or context's provider),
 never the ambient runtime, so a process with several managers reads each from its own database. The
-collection loads itself on first read, under a lock, on the synchronous path.
+collection loads itself on first read, under a lock, on the synchronous path. `LoadAsync()` and a
+lazy collection marked without a loader go through the loader its parent is bound to
+(`ILinkedObjectLoader.LoadChildCollection`/`Async`; `ChildGraphBinder` binds it to every loaded
+object with child collections), and throw when the parent was loaded through no manager or context.
 
 A `[LinkedObject]` is stored, and loaded, as the referenced entity's ID. `ChildGraphBinder.Complete`
 binds every loaded object of a type with linked objects, or of a child type, to an `ILinkedObjectLoader` (Abstractions)
@@ -337,7 +340,10 @@ under a lock and keeps it as the stored value, so the object is not dirty. A loa
 to a `LinkLoadBatch` over the stack's loader instead, asked of the schema first: the first read of a
 reference on any row reads it for every row of the type in the load that holds it unread, in one
 `ILinkedObjectLoader.LoadLinkedObjects` call, and each row takes its entity from the batch on its
-own read, so rows share an instance and the batch never locks another row. `LinkReadGuard` applies
+own read, so rows share an instance and the batch never locks another row. The batch keeps no
+row: it holds the load's container weakly until its first read (`SetRows`; a container the caller
+keeps, or a `LoadedEntities` result the asking batch holds), then only the IDs the rows held, and
+falls back to the reading row's root when the container is gone. `LinkReadGuard` applies
 `NucleusOptions.LazyLinkReads` there (the manager's, handed to the contexts it creates through
 `IContextObserver.LinkReads`, else the provider's, `Warn`). `CoreObject.GetLinkedID` reads the held
 ID without loading, and `LoadLinkAsync` loads on the asynchronous path. Nothing else may read a

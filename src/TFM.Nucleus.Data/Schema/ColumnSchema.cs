@@ -14,6 +14,12 @@ namespace TFM.Nucleus.Data.Schema
         public const int MaxLength = -1;
 
         /// <summary>
+        /// The length of a <see cref="ColumnDataType.Binary"/> column that gives none: SQL Server's
+        /// largest bounded binary, so it is never unlimited. Engines whose binary has no length ignore it.
+        /// </summary>
+        public const int DefaultBoundedBinaryLength = 8000;
+
+        /// <summary>
         /// The physical column: [DatabaseColumn]'s ColumnName, which defaults to the property's
         /// name. Every statement names the column by it; values bind to the entity by
         /// <see cref="PropertyName"/>.
@@ -122,12 +128,23 @@ namespace TFM.Nucleus.Data.Schema
             PropertySchema = propertySchema;
             ColumnName = string.IsNullOrWhiteSpace(attr.ColumnName) ? propertySchema.Name : attr.ColumnName;
             Intent = IntentOf(propertySchema);
-            DataLength = attr.DataLength ?? (EnumAsText ? NameLength(EnumType!) : DefaultLength(Intent));
+            DataLength = attr.DataType switch
+            {
+                // Unlimited, whatever length is given: what LargeBinary means.
+                ColumnDataType.LargeBinary => MaxLength,
+                ColumnDataType.Binary => attr.DataLength ?? DefaultBoundedBinaryLength,
+                _ => attr.DataLength ?? (EnumAsText ? NameLength(EnumType!) : DefaultLength(Intent)),
+            };
             Scale = attr.DecimalPlaces ?? DefaultScale(Intent);
             Precision = DataLength - Scale;
             if (DataLength is not null and not MaxLength and <= 0)
                 throw new Exception($"Unable to determine the data size of column '{ColumnName}'.");
             ExternalStorage = attr.ExternalStorage;
+            // SQL Server keeps externally stored bytes in FILESTREAM, which only an unlimited column can be.
+            if (ExternalStorage && attr.DataType == ColumnDataType.Binary && !IsMax)
+                throw new InvalidOperationException(
+                    $"Property '{propertySchema.Name}' on '{owner.FullName}' is ExternalStorage with a bounded Binary column. " +
+                    "Externally stored bytes need an unlimited column: use ColumnDataType.LargeBinary.");
             PrimaryKey = attr.PrimaryKey;
             Unique = attr.Unique;
             FullTextSearch = attr.FullTextSearch;
@@ -233,9 +250,17 @@ namespace TFM.Nucleus.Data.Schema
                 ColumnDataType.Date => ColumnTypeIntent.Date,
                 ColumnDataType.Integer => ColumnTypeIntent.Int32,
                 ColumnDataType.Unicode => ColumnTypeIntent.UnicodeString,
+                ColumnDataType.Binary or ColumnDataType.LargeBinary => BinaryIntent(propertySchema, dt),
                 _ => throw new Exception("Unknown property type '" + dt.ToString() + "' unable to select a  matching sql datatype."),
             };
         }
+
+        /// <summary>A Binary or LargeBinary column, which only a byte[] property can be.</summary>
+        private static ColumnTypeIntent BinaryIntent(IPropertySchema propertySchema, ColumnDataType dataType) =>
+            propertySchema.Type == typeof(byte[])
+                ? ColumnTypeIntent.Binary
+                : throw new InvalidOperationException(
+                    $"Property '{propertySchema.Name}' is declared ColumnDataType.{dataType}, but it is a {propertySchema.Type.Name}. Binary columns hold a byte[].");
 
         private static ColumnTypeIntent IntentOf(Type type)
         {

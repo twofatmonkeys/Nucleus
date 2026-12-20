@@ -142,8 +142,10 @@ namespace TFM.Nucleus.Data
         }
 
         /// <summary>
-        /// The audit logger for an entity type (category = the entity's full name), writing at the
-        /// configured AuditLogLevel. Null when audit logging is off or no logger factory is wired.
+        /// The logger an entity type's change summaries go to: with <see cref="NucleusOptions.EnableAuditLogging"/>
+        /// on and a logger factory wired, one in the entity's own category (its full name), writing at
+        /// <see cref="NucleusOptions.AuditLogLevel"/>; otherwise the manager's own logger, at Information.
+        /// Null only when the manager has no logger at all.
         /// </summary>
         private ILogger? AuditLoggerFor(Type entityType)
         {
@@ -1131,9 +1133,11 @@ namespace TFM.Nucleus.Data
                         found[id] = cached;
                 return found;
             }
-            foreach (var row in LoadCore<T>(ByIdsPredicate<T>(keys), [], [], false))
+            var rows = LoadCore<T>(ByIdsPredicate<T>(keys), [], [], false);
+            foreach (var row in rows)
                 found[row.ID] = row;
-            return found;
+            // Holds the load's collection, which the entities' own batch finds them through.
+            return new LoadedEntities(found, rows);
         }
 
         private async Task<IReadOnlyDictionary<Guid, ICoreObject>> LoadLinkedObjectsOfAsync<T>(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken)
@@ -1150,9 +1154,10 @@ namespace TFM.Nucleus.Data
                         found[id] = cached;
                 return found;
             }
-            foreach (var row in await LoadCoreAsync<T>(ByIdsPredicate<T>(keys), [], [], false, cancellationToken).ConfigureAwait(false))
+            var rows = await LoadCoreAsync<T>(ByIdsPredicate<T>(keys), [], [], false, cancellationToken).ConfigureAwait(false);
+            foreach (var row in rows)
                 found[row.ID] = row;
-            return found;
+            return new LoadedEntities(found, rows);
         }
 
         private static List<Guid> DistinctIds(IReadOnlyCollection<Guid> ids)

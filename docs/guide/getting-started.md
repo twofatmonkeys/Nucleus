@@ -334,8 +334,8 @@ two that root the provider at a base type so one application can span several da
 | `AppVersion` | entry assembly version | Written on each entry `AddNucleusLogging` persists and each object log entry. Resolved at registration: the value set, or else the entry assembly's informational version (without build metadata), or else its assembly version. |
 | `EnableObjectLog` | `true` | Keeps the [object log](object-log.md): a history of every create, update and delete in the `tbl_ObjectLog` table, with who made it. |
 | `BypassUserRegistration` | `false` | Lets the data manager start with no `IUserProvider` registered. Without it, resolving the manager throws `UserProviderNotRegisteredException`. See [Users](users.md#the-provider). |
-| `EnableAuditLogging` | `true` | Writes change summaries such as "Updated Name from A to B" to the application's `ILogger` when a save commits. Deletes are not summarised; the object log records them. |
-| `AuditLogLevel` | `Information` | The level those summaries are written at. The category is the entity type's full name. |
+| `EnableAuditLogging` | `true` | Where the change summaries the application's `ILogger` gets when a save commits ("Updated Name from A to B") go: `true`, to a category named for each entity type, at `AuditLogLevel`; `false`, under the `ObjectDataManager` category at Information. They are written either way: filter the category in the host's logging configuration to silence them. Deletes are not summarised. This is not the object log, which is `EnableObjectLog`. |
+| `AuditLogLevel` | `Information` | The level the summaries are written at in each entity type's category, under `EnableAuditLogging`. |
 | `LogEntityMinimumLevel` | `Warning` | Minimum level for host log entries persisted by `AddNucleusLogging()`. |
 | `LazyLinkReads` | `Warn` | What a `[LinkedObject]` read without `Include` on several rows of a load does: `Allow`, `Warn` (a warning once per type and property) or `Throw` (`LinkNotIncludedException`). See [When a reference is read without Include](relationships.md#when-a-reference-is-read-without-include). |
 
