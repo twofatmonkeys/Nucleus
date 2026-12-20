@@ -34,9 +34,9 @@ An entry is a `NucleusObjectLogging` row in `tbl_ObjectLog`, and each object it 
 
 | Property | Holds |
 |---|---|
-| `EntryTime` | When the change committed, or the note was written. |
+| `EntryTime` | When the change was recorded: at the commit of a manager save or delete, or when a caller's context saved it (before its own commit); or when the note was written. |
 | `Kind` | `Created`, `Updated`, `Removed`, `Deleted` or `Note`. |
-| `ObjectType`, `ObjectID` | The full type name and ID of the object the entry is about. Null for a note. |
+| `ObjectType`, `ObjectID` | The full type name and ID of the object the entry is about. Null for a note, and `ObjectID` null for the one entry that counts a delete by predicate of more than 10,000 rows. |
 | `Entry` | The change as a sentence, as the audit summary words it: `Updated Resident - {id}, updated Name from Brenda.` |
 | `ChangesJson` | The changes as a JSON array, for a table: `[{"property":"Name","from":"Brenda","to":"Brenda the Bold"}]`. Values are written as text in the invariant culture, a reference as the ID it holds. An `[AbbreviatedLogging]` property is `{"property":"Notes","abbreviated":true}`, with no values. Null for a delete, a removal and a note. |
 | `UserID`, `UserName` | The signed-in user's `ID`, and their `DisplayName` at the time, so the history still names someone who has since left. Null when nobody was signed in. |
@@ -61,6 +61,8 @@ context inside its transaction. So `ToString()` must do no I/O and must not thro
   [Reading what a reference holds](relationships.md#reading-what-a-reference-holds)), or the
   property itself once it is loaded. Reading an unloaded reference while an object is named is
   refused rather than run as a query.
+- Do not read a collection in `ToString()`: the guard covers references only, so a lazy or linked
+  collection read there still runs a query, inside the save.
 - A `ToString()` that throws, or that reads an unloaded reference, gives way to the name Nucleus
   gives the object, its type and ID (`Keeper - {id}`), and the application's log gets one warning
   for the type. The other entries of the save are written as usual, and the save is not affected.
@@ -74,8 +76,10 @@ manager refuses to start; one that sets `BypassUserRegistration` starts without 
 entries have no user.
 
 Register the provider as a singleton: in a web application, one that reads the current request
-through `IHttpContextAccessor`. The log is a singleton and cannot reach a scoped registration;
-it warns once and writes its entries without a user.
+through `IHttpContextAccessor`. The log is a singleton and cannot reach a scoped registration.
+With scope validation on, it warns once and writes its entries without a user; without it, one
+instance is resolved from the root container and kept for the life of the process, whatever the
+request.
 
 `IUser.UserAgent` is not stored. Only the IP address is.
 
@@ -95,6 +99,10 @@ is loaded to make it. The sample resident declares its keeper this way, so every
 resident, and every note about one, is also in its keeper's history. The declared links of an
 owner are not followed for the rows it owns: a nap's entry is in its resident's history, not in
 the keeper's.
+
+A delete by predicate loads no object, so each of its entries is linked only to the deleted row's
+ID, not to its owners or its declared links. The one entry that counts a delete of more than 10,000
+rows is linked to nothing, so no object's history shows it.
 
 <!-- sample: entity-resident -->
 ```csharp
@@ -176,20 +184,21 @@ foreach (var entry in history)
 
 ## Not in the way of a save
 
-- An entry is built on the caller's thread as the work is saved, from what the objects hold, with
-  no I/O, and queued only once the work has committed. That, and asking who is signed in, is all a
+- An entry is built on the caller's thread, from what the objects hold, with no I/O: after the
+  commit for a manager save or delete, and as the work is saved on a caller's context. It is
+  queued only once the work has committed. That, and asking who is signed in, is all a
   save pays for it. A delete by predicate also pays one read of the IDs it matches, before it
   deletes them.
 - Entries are queued in memory and written in batches of up to 500 by a background loop, through
   the manager, on a connection of their own.
 - A full queue (10,000 entries) drops new entries, with a warning in the application's log at most
   once a minute.
-- A batch the database refuses is tried again when the failure is transient, up to 3 times, and
+- A batch the database refuses is attempted up to 3 times in all when the failure is transient, and
   otherwise dropped with an error, at most one a minute. No failure of the log reaches the
   application.
 - A host that shuts down by disposing its service provider writes what is queued first, waiting up
   to 5 seconds. Entries still queued when the process stops abruptly are lost.
-- `FlushAsync` waits until everything queued before the call has been written. A test uses it; an
+- `FlushAsync` waits until everything queued before the call has been written or dropped. A test uses it; an
   application has no need to.
 - A delete by predicate that matches more than 10,000 rows is logged as one entry that says how
   many rows went.

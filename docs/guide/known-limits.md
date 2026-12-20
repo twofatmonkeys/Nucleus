@@ -1,10 +1,22 @@
 # Known limits
 
-What Nucleus does not do yet, or does in a way a consumer has to allow for. Each is an open
-finding in [`docs/code-review-findings.md`](../code-review-findings.md), which has the detail.
+What Nucleus does not do yet, or does in a way a consumer has to allow for. Most are open findings
+in [`docs/code-review-findings.md`](../code-review-findings.md), which has the detail; the rest are
+limits by design, described here.
 
 ## Registration and entities
 
+- **An enum stored as its name (`EnumAsText`) compares only by equality.** An order comparison
+  (`<`, `>`) on it is refused and an `OrderBy` orders by name; a stored number or a name no member
+  has fails the read; and moving an existing column between a number and a name is refused by the
+  schema update, so the values are moved by hand, through a new column. See
+  [Enums stored as their names](entities.md#enums-stored-as-their-names).
+- **`ColumnDataType.Binary` and `LargeBinary` fail the schema build.** They are in the enum but no
+  provider maps them; a `byte[]` property with no `DataType` is a binary column.
+
+- **`EnableAuditLogging = false` does not silence the change summaries.** They are still written,
+  at Information, under the `ObjectDataManager` category rather than the entity's. Filter that
+  category in the host's logging configuration until it is fixed.
 - **The parameterless `AddNucleus()` makes the schema writable.** `ReadOnlySchema` is `true` by
   default, but that overload sets it `false`, so the shortest registration creates and updates
   tables. Use `AddNucleus(o => o.ReadOnlySchema = true)` where the schema must not change.
@@ -113,6 +125,12 @@ finding in [`docs/code-review-findings.md`](../code-review-findings.md), which h
   its first read blocks the thread for the round trip. On the asynchronous path, `Include` it in the
   load or read it with `LoadLinkAsync`. On a load of several rows the first read is one query for
   every row of the load, but a stream's rows each read their own.
+- **A row of a load keeps the load's other rows in memory** until a reference is first read on it,
+  and then until every reference of its type has been read: the rows share what reads their
+  references together. Keeping one row of a large load that never reads a reference keeps them all.
+- **A child collection's `LoadAsync()` goes through the ambient runtime**, not the stack that loaded
+  the parent, as its implicit read and a linked collection's do. In a process with more than one
+  manager, load it with the manager's `LoadChildCollectionAsync(collection, token)`.
 - **On SQL Server, reads wait behind saves.** Under the default locking read committed, a load
   whose condition has no index scans its table and waits for any row a concurrent save holds,
   until that save commits. It no longer deadlocks, but it waits. Index the columns you filter by,
@@ -148,6 +166,9 @@ finding in [`docs/code-review-findings.md`](../code-review-findings.md), which h
   file runs `PRAGMA foreign_keys = ON` first, or its writes are not checked.
 - **The one side of a linked collection is a root.** A child type cannot hold one, because its
   parent's cascade deletes it without loading it, where members could not be checked for.
+- **With foreign keys off, a member inserted while its one is deleted is not seen.** The delete
+  refuses a one with members by a check in its own transaction; the key a `[LinkedBy]` collection
+  names is what stops a concurrent insert, so under `ForeignKeys = false` the check alone stands.
 
 ## The object log
 
@@ -156,8 +177,9 @@ finding in [`docs/code-review-findings.md`](../code-review-findings.md), which h
   disposing its service provider writes what is queued, waiting up to 5 seconds; a crash, a kill or
   a power cut does not. The log is a history for people to read, not a record the data depends on.
 - **Entries the database refuses are dropped.** A write of the log that fails is tried again when
-  the failure is transient, up to 3 times, and otherwise dropped with an error in the application's
-  log, at most one a minute. A full queue (10,000 entries) drops new entries the same way.
+  the failure is transient, up to 3 attempts in all, and otherwise dropped with an error in the
+  application's log, at most one a minute. A full queue (10,000 entries) drops new entries, with a
+  warning at most once a minute.
 - **A context a provider hands out directly is not logged**, as it is not audited (see
   [Saving](#saving)). Neither is a delete of rows that went with their owner: the owner's entry
   stands for them.

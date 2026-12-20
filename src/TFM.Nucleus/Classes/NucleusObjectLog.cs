@@ -34,7 +34,10 @@ namespace TFM.Nucleus
     [SuppressLogging]
     public class NucleusObjectLogging : CoreObject<NucleusObjectLogging>
     {
-        /// <summary>When the change committed, or the note was written: not when the entry reached the database.</summary>
+        /// <summary>
+        /// When the change was recorded (at the commit of a manager save or delete, or when a caller's
+        /// context saved it), or the note was written: not when the entry reached the database.
+        /// </summary>
         [DatabaseColumn(Indexed = true, IndexDescending = true)]
         public DateTimeOffset EntryTime { get => GetValue<DateTimeOffset>(); set => SetValue(value); }
 
@@ -120,7 +123,7 @@ namespace TFM.Nucleus
 
     /// <summary>
     /// The object log: the persisted history of the changes Nucleus saves and deletes, and of the
-    /// notes an application writes beside them. Registered by <c>AddNucleusData()</c>; turned off
+    /// notes an application writes beside them. Registered by <c>AddNucleus()</c>, and given to the manager by <c>AddNucleusData()</c>; turned off
     /// with <see cref="NucleusOptions.EnableObjectLog"/>.
     /// </summary>
     /// <remarks>

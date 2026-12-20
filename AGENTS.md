@@ -96,7 +96,7 @@ from too) and one `SaveGraph` walk, stamped with `IUserProvider.Get()` only once
 entries, held by a manager context's `ContextWork` until it commits (or queued by `MarkSaved`
 after the manager's own commit), then turned into entities and written in the background: a
 bounded channel (10,000, new entries shed with a throttled warning), batches of 500 saved through
-the manager, a transient failure retried 3 times, anything else dropped and logged, nothing
+the manager, a transient failure attempted 3 times in all, anything else dropped and logged, nothing
 thrown. Both logs name an object, and a changed entity value, through `ObjectDescriber`: its
 `ToString()` under a thread-local scope in which `CoreObject.ResolveLinkedObject` refuses to load,
 falling back to type and ID with a warning once per type, because that runs inside the save. Building the entities on the caller's thread cost a save about 4.5 KB an object; the

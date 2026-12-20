@@ -8,6 +8,34 @@ noted otherwise. Everything under "Open" is still true of the code.
 
 ## Open
 
+### Found by the final documentation review (December 2026)
+
+A review of the guide against the code before the release found these in the code, not the pages.
+Each that changes what a consumer writes is in the guide's known limits.
+
+- **`NucleusOptions.EnableAuditLogging = false` does not silence the summaries.**
+  `ObjectDataManager.AuditLoggerFor` returns the manager's own logger instead of null when the
+  option is off, against its own comment, so `CoreObject.LogChanges` still writes "Created" and
+  "Updated" at Information, under the manager's category. No test sets the option.
+- **`ColumnDataType.Binary` and `LargeBinary` fail the schema build.** `ColumnSchema.IntentOf`
+  maps only `NotSpecified`, `Date`, `Integer` and `Unicode`; the other two throw "Unknown property
+  type". Either map them or mark them obsolete.
+- **A child collection's `LoadAsync()` goes through the ambient runtime**
+  (`NucleusRuntime.Current.LoadChildCollectionAsync`), while its implicit lazy read and a linked
+  collection's load go through the stack that loaded the parent. In a process with more than one
+  manager it can read from the wrong database.
+- **A test stack's manager is built bare** (`NucleusTestDatabase` builds it with no logger, the
+  default options and no object log sink), so a store's tests cannot set `LazyLinkReads = Throw`
+  through the stack, and the manager's warnings never reach `NucleusTestStack.Log`. Documented in
+  the testing guide; `StartStackAsync` could take the `NucleusOptions` and pass the logger.
+- **A row of a load keeps the load's other rows in memory** through the `LinkLoadBatch` it is bound
+  to, until a reference is first read and then until every reference of its type has been. By
+  design for now; holding the rows weakly would lift it.
+- **A predicate term that does not translate is wrapped.** `ExpressionParser.ParseExpressionToQuery`
+  rethrows every failure as `InvalidOperationException("Failed to parse expression to query")`,
+  with the `NotSupportedException` naming the term as its inner exception. The querying guide now
+  says so; unwrapping it would let a caller catch the specific failure.
+
 ### Limits by design that a consumer must allow for (November 2026)
 
 Not defects, but each changes what a consumer writes, so each is in the guide's known limits and
@@ -23,8 +51,9 @@ recorded here so that page's list and this one agree.
   caller's own open transaction wrote waits for it until `StatementTimeoutSeconds`, because the
   engine sees no deadlock: the caller's session waits on nothing in the database. Cover:
   `ChildModelIntegrationTests.ALazyRead_RunsOutsideTheCallersTransaction`, on every provider. That
-  a collection's first read is synchronous is not a limit: the caller chooses `Include`,
-  `LoadAsync()` or the implicit read, and a property cannot be awaited.
+  a collection's or a reference's first read through its property is synchronous is not a defect:
+  the caller chooses `Include`, `LoadAsync()` or `LoadLinkAsync`, or the implicit read, and a
+  property cannot be awaited. The guide's known limits say so for references, so a consumer reads it.
 - **A transactional context cannot join a `TransactionScope`.** No connection enlists, so it is
   refused with `AmbientTransaction` (see "A provider held two connection pools" under Fixed).
 - **SQL Server's notification listener is one connection outside `MaxConnectionPoolSize`.** The
@@ -360,8 +389,8 @@ rewritten (see "Saving a parent rewrote every loaded child" under Fixed).
   here: the members are saved with the one, because a one and its members are recorded in
   one transaction; and a delete is always refused, with no cascade, since the members outlive
   any one use of them. Open, and in the guide's known limits: the refusal is a check in the delete's
-  transaction, not a foreign key, so a member inserted concurrently is not seen; and the one must be
-  a root, because a parent's cascade deletes children without loading them. Cover:
+  transaction, so with foreign keys off a member inserted concurrently is not seen (the key a
+  `[LinkedBy]` collection names now stops it otherwise); and the one must be a root, because a parent's cascade deletes children without loading them. Cover:
   `LinkedCollectionTests` and `LinkedCollectionIntegrationTests` on every provider.
 
 ### On SQL Server, reads wait behind saves (November 2026)

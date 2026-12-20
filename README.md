@@ -8,8 +8,8 @@ This repository holds the whole family. Seven packages ship from it, all on one 
 
 | Package | Role |
 |---|---|
-| `TFM.Nucleus.Abstractions` | Contracts: `IObjectDataManager`, the surface an application or a library codes against, with the query (`IObjectDataAdaptor<T>`) and row read (`RowQuery<T>`) it returns; `ICoreObject`, `IDataProvider` and `IDataContext`, the neutral query model (`IQuery`, `IQueryParameter`, `Operator`), schema interfaces, the `DataSet` row buffer, `NucleusCollection` and `NucleusChildCollection`, `PagedResult<T>`, `IChangeSubscription`, `INucleusRuntime`, `NucleusOptions`. Zero SQL. |
-| `TFM.Nucleus` | The core: `CoreObject` entity base classes, attribute-driven schema reflection (`ObjectSchema` and `PropertySchema` with IL-emitted materialisers), change tracking, the static convenience API, `NucleusLoggerProvider`, the object log (`IObjectLog`, a history of every change with who made it), and DI registration. |
+| `TFM.Nucleus.Abstractions` | Contracts: `IObjectDataManager`, the surface an application or a library codes against, with the query (`IObjectDataAdaptor<T>`) and row read (`RowQuery<T>`) it returns; `ICoreObject`, `IDataProvider` and `IDataContext`, the neutral query model (`IQuery`, `IQueryParameter`, `Operator`), schema interfaces, the `DataSet` row buffer, `NucleusCollection`, `NucleusChildCollection` and `NucleusLinkedCollection`, `PagedResult<T>`, `IChangeSubscription`, `INucleusRuntime`, `NucleusOptions`, `IUser` and `IUserProvider`, and the exceptions (`NucleusException`, `DatabaseException`, `UniqueViolationException`, `ForeignKeyViolationException`). Zero SQL. |
+| `TFM.Nucleus` | The core: `CoreObject` entity base classes, attribute-driven schema reflection (`ObjectSchema` and `PropertySchema` with IL-emitted materialisers), change tracking, the static convenience API, `NucleusLoggerProvider`, the object log (`IObjectLog`, a history of every change with who made it), DI registration, and the modelling analyzer (NUC001, NUC002), which runs in every project that references the package. |
 | `TFM.Nucleus.Data` | Provider-neutral data layer: `ObjectDataManager` (save, load and delete orchestration, cascade, child-graph hydration), `ObjectDataAdaptor<T>` (a LINQ provider with async operators), `ExpressionParser`, `DataProviderRegistry` for multi-provider routing, `NucleusCache`. It also holds the query model and the schema model every provider shares, and the provider SDK a provider package builds on (see [Provider seam](https://github.com/twofatmonkeys/Nucleus/blob/master/docs/guide/provider-authoring.md#the-provider-seam)). Contains no SQL, proven by a tripwire test. |
 | `TFM.Nucleus.Data.SQL` | SQL Server provider: T-SQL rendering, the SQL Server schema dialect and catalog, the SqlBulkCopy engine and SqlDependency change notifications. Its public surface is its registration (`AddNucleusSqlServerDataProvider`), `SQLConfiguration` and the exception its registration throws. |
 | `TFM.Nucleus.Data.PostgreSQL` | PostgreSQL provider (PostgreSQL 16 or later, over Npgsql): query rendering, the PostgreSQL schema dialect and catalog, the COPY bulk engine and LISTEN/NOTIFY change notifications. Its public surface is its registration (`AddNucleusPostgresDataProvider`), `PostgresConfiguration` and the exception its registration throws. See [PostgreSQL](https://github.com/twofatmonkeys/Nucleus/blob/master/docs/guide/providers.md#postgresql). |
@@ -77,7 +77,7 @@ public class Monkey : CoreObject<Monkey>
     [DatabaseColumn(Scale = 1)]
     public decimal WeightKg { get => GetValue<decimal>(); set => SetValue(value); }
 
-    [DatabaseColumn]                                   // an enum is stored as its integer
+    [DatabaseColumn]                                   // an enum is stored as its integer, unless EnumAsText
     public Mood Mood { get => GetValue<Mood>(); set => SetValue(value); }
 }
 ```
@@ -132,7 +132,8 @@ and is compiled and run by the tests in `tests/TFM.Nucleus.DocSamples`.
   `GetLinkedID`, and `Include` it where a listing reads it on every row.
 - Roots that belong to another root are a linked collection, added to and saved through the one.
 - `ToString()` and `Validate()` do no I/O.
-- An analyzer in `TFM.Nucleus` reports the first two (NUC001, NUC002).
+- An analyzer in `TFM.Nucleus` reports a raw `Guid` reference (NUC001) and a collection's members
+  saved in a loop (NUC002).
 
 The rules in full, with what to avoid: [Modelling rules](https://github.com/twofatmonkeys/Nucleus/blob/master/docs/guide/modelling.md),
 also packed into every package as `docs/modelling.md`.
@@ -146,8 +147,8 @@ also packed into every package as `docs/modelling.md`.
 | [Entities](https://github.com/twofatmonkeys/Nucleus/blob/master/docs/guide/entities.md) | Base classes, column attributes and type mapping, indexes, hooks, validation, soft delete, caching |
 | [Relationships](https://github.com/twofatmonkeys/Nucleus/blob/master/docs/guide/relationships.md) | Child collections, linked objects, linked collections |
 | [Querying](https://github.com/twofatmonkeys/Nucleus/blob/master/docs/guide/querying.md) | LINQ, the async operators, paging, row reads, streaming |
-| [Saving and deleting](https://github.com/twofatmonkeys/Nucleus/blob/master/docs/guide/saving.md) | Batches, unique violations, change notifications |
-| [Tables and schema](https://github.com/twofatmonkeys/Nucleus/blob/master/docs/guide/schema.md) | Table names, renames, what gets a table |
+| [Saving and deleting](https://github.com/twofatmonkeys/Nucleus/blob/master/docs/guide/saving.md) | Batches, contexts and transactions, failures and retries, time limits, unique and foreign key violations, change notifications |
+| [Tables and schema](https://github.com/twofatmonkeys/Nucleus/blob/master/docs/guide/schema.md) | Table names, renames, foreign keys, what gets a table |
 | [Providers](https://github.com/twofatmonkeys/Nucleus/blob/master/docs/guide/providers.md) | SQL Server, PostgreSQL and SQLite, their options, the store packages |
 | [Object log](https://github.com/twofatmonkeys/Nucleus/blob/master/docs/guide/object-log.md) | The history of every change saved and deleted, with who made it, for a history tab on any object |
 | [Users](https://github.com/twofatmonkeys/Nucleus/blob/master/docs/guide/users.md) | `IUser` and `IUserProvider`: who is signed in, for libraries built on Nucleus |

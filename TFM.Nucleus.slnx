@@ -40,6 +40,7 @@
     <File Path="docs/guide/getting-started.md" />
     <File Path="docs/guide/known-limits.md" />
     <File Path="docs/guide/modelling.md" />
+    <File Path="docs/guide/object-log.md" />
     <File Path="docs/guide/provider-authoring.md" />
     <File Path="docs/guide/providers.md" />
     <File Path="docs/guide/querying.md" />
@@ -47,6 +48,7 @@
     <File Path="docs/guide/saving.md" />
     <File Path="docs/guide/schema.md" />
     <File Path="docs/guide/testing.md" />
+    <File Path="docs/guide/users.md" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/TFM.Nucleus.Tests/TFM.Nucleus.Tests.csproj" />

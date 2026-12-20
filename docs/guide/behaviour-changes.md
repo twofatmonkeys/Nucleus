@@ -54,8 +54,9 @@ from the top until you reach a section you have already taken.
   still read their own.
 - **`NucleusOptions.LazyLinkReads`**, new, defaults to `Warn`: such a read now logs a warning once
   per type and property, naming the `Include` to add. `Allow` silences it; `Throw` refuses the read
-  with the new `LinkNotIncludedException`, for a test host. A `[Cacheable]` type, a child's
-  `Parent`, a load of one row and `LoadLinkAsync` are never reported.
+  with the new `LinkNotIncludedException`, for a test host. A read where fewer than two rows of the
+  type in the load hold the reference, a child's `Parent`, `LoadLinkAsync`, a stream's rows and,
+  on the manager, a `[Cacheable]` type are never reported.
 - **`GetLinkedID`**, new, on `CoreObject` and as an extension taking the property
   (`resident.GetLinkedID(r => r.Keeper)`), reads the ID a reference holds without loading it.
 - **`LoadLinkAsync`**, new, loads a reference on the asynchronous path, on one object or over a
@@ -86,8 +87,8 @@ from the top until you reach a section you have already taken.
 
 ## Nested includes
 
-- **`ThenInclude`**, new, goes on from an `Include` to what the included rows hold: a lazy
-  collection, a linked collection or a reference, at any depth, in the same round trip, as in
+- **`ThenInclude`**, new, goes on from an `Include` to what the included rows hold: a child
+  collection (lazy or not), a linked collection or a reference, at any depth, in the same round trip, as in
   `.Include(t => t.Residents).ThenInclude(r => r.Keeper)`. See
   [Nested includes](relationships.md#nested-includes).
 - **`LoadOptions.Include` takes dotted paths** (`"Residents.Keeper"`); a path includes every step

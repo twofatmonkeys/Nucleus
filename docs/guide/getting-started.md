@@ -64,16 +64,19 @@ services.AddNucleusPostgresDataProvider(options =>
 ### 2. What initialising does
 
 `InitializeDataProviderAsync` connects, then makes the database match your entity classes: it
-creates the database if it is missing, then the tables, indexes and full-text indexes, and on
+creates the database if it is missing, then the tables, indexes, foreign keys and full-text
+indexes, on SQL Server the four list table types that long lists of values bind through, and on
 PostgreSQL the triggers that change notifications use. Set `NucleusOptions.ReadOnlySchema` to
 `true` and it checks the schema without changing anything.
 
 How an existing table is brought up to date depends on what changed:
 
 - **A new property.** Its column is added in place with `ALTER TABLE`. The column is created NULL,
-  so the change is metadata only and takes no time at any table size. Existing rows read it as null.
+  so adding it is metadata only and takes no time at any table size. Existing rows read it as null.
+  An index or a foreign key that comes with it (`Indexed`, `Unique`, a `[LinkedObject]`) is built
+  over every row, under `SchemaCommandTimeoutSeconds`.
 - **A type newly made soft-deletable.** Its two soft-delete columns are added in place too, but the
-  flag is `NOT NULL` with a default of 0. See [Behaviour changes](behaviour-changes.md#behaviour-changes)
+  flag is `NOT NULL` with a default of 0. See [Behaviour changes](behaviour-changes.md#schema-updates-on-large-tables)
   for what that costs on SQL Server.
 - **A column whose type or size changed.** The table is rebuilt: renamed, created again and its
   rows copied across in one transaction. That takes time in proportion to the table.
@@ -87,7 +90,15 @@ Each schema statement runs under `SchemaCommandTimeoutSeconds`, 15 minutes by de
 
 An entity derives from `CoreObject<T>`, and each stored property carries `[DatabaseColumn]`. A
 property reads and writes through `GetValue` and `SetValue` instead of a field, which is how
-Nucleus knows what changed and writes only that:
+Nucleus knows what changed and writes only that. Read [Modelling rules](modelling.md) before
+modelling more than a table or two: it says how to model owned rows, references and collections,
+and the analyzer in `TFM.Nucleus` (NUC001, NUC002) reports two of its rules as you build.
+
+The types the examples use are in a few namespaces: `CoreObject<T>`, `NucleusOptions` and the
+collection types in `TFM.Nucleus`; `[DatabaseColumn]`, `IObjectDataManager`, `LoadOptions`,
+`ContextOptions` and `DataProviderStatus` in `TFM.Nucleus.Data`; `IUserProvider` and the loader
+interfaces in `TFM.Nucleus.Abstractions.Interfaces`; and each provider's configuration class in its
+own namespace, such as `TFM.Nucleus.Data.SQL` for `SQLConfiguration`.
 
 <!-- sample: entity-monkey -->
 ```csharp
@@ -102,7 +113,7 @@ public class Monkey : CoreObject<Monkey>
     [DatabaseColumn(Scale = 1)]
     public decimal WeightKg { get => GetValue<decimal>(); set => SetValue(value); }
 
-    [DatabaseColumn]                                   // an enum is stored as its integer
+    [DatabaseColumn]                                   // an enum is stored as its integer, unless EnumAsText
     public Mood Mood { get => GetValue<Mood>(); set => SetValue(value); }
 }
 ```
@@ -204,9 +215,9 @@ var names = heaviest.Select(m => m.Name).ToList();
 ## The manager interface
 
 `IObjectDataManager` is what dependency injection registers, and what an application service or a
-store takes. Do not cast it to `ObjectDataManager`. Every call on it:
+store takes. Do not cast it to `ObjectDataManager`. Every call on it routes the entity type to the
+provider of its nearest registered root, and every save and delete:
 
-- routes the entity type to the provider of its nearest registered root;
 - runs in a transaction of its own;
 - evicts the `[Cacheable]` cache when it commits, and marks the objects saved.
 
@@ -224,8 +235,8 @@ store takes. Do not cast it to `ObjectDataManager`. Every call on it:
 | `DeleteWhereAsync<T>(predicate, token)` | Deletes by predicate without loading. |
 | `LoadChildCollectionAsync(collection, token)` | Loads an excluded or lazy collection. |
 | `SubscribeToChangesAsync<T>(token)` | Change notifications from the provider that owns `T`. |
-| `CreateContextAsync<T>(options, token)` | A caller-owned context on the provider that owns `T`, for one transaction across several types, committed by `CommitAsync`. Transactional unless the options say otherwise. Once it commits, what it saved is audited, what it saved and deleted is written to the object log, and the caches of what it wrote are evicted. See the known limits: until v3 one disposed without a commit still commits unless the provider sets `RequireCommit`. |
-| `InitializeDataProviderAsync()` | Creates or migrates every registered provider's schema. |
+| `CreateContextAsync<T>(options, token)` | A caller-owned context on the provider that owns `T`, for one transaction across several types, committed by `CommitAsync`. Transactional unless the options say otherwise. Once it commits, what it saved is audited, what it saved and deleted is written to the object log, and the caches of what it wrote are evicted. See the [known limits](known-limits.md#saving): until v3 one disposed without a commit still commits unless the provider sets `RequireCommit`. |
+| `InitializeDataProviderAsync()` | Creates or migrates every registered provider's schema, or verifies it under `ReadOnlySchema`. |
 | `Status` | The worst status among the registered providers; `Ok` only when every one is. |
 
 A load takes its extras as a `LoadOptions`: what to leave out, what to bring in, and whether
@@ -283,6 +294,7 @@ Some older members still compile and are marked obsolete:
   status. A context opened or a subscription made through `DataProvider` goes to the wrong database
   for a type under a rooted provider. Use the routed members and `Status`.
 - **`BulkSave`.** There is one save, and it picks the bulk engine by itself.
+- **`AddNucleusSQLDataProvider`.** The old name of `AddNucleusSqlServerDataProvider`.
 - **Loads taking two lists of names**, on the concrete class. Use `LoadOptions`.
 
 The synchronous writes and loads stay on the concrete class, where the static `CoreObject` API
@@ -325,6 +337,7 @@ two that root the provider at a base type so one application can span several da
 | `EnableAuditLogging` | `true` | Writes change summaries such as "Updated Name from A to B" to the application's `ILogger` when a save commits. Deletes are not summarised; the object log records them. |
 | `AuditLogLevel` | `Information` | The level those summaries are written at. The category is the entity type's full name. |
 | `LogEntityMinimumLevel` | `Warning` | Minimum level for host log entries persisted by `AddNucleusLogging()`. |
+| `LazyLinkReads` | `Warn` | What a `[LinkedObject]` read without `Include` on several rows of a load does: `Allow`, `Warn` (a warning once per type and property) or `Throw` (`LinkNotIncludedException`). See [When a reference is read without Include](relationships.md#when-a-reference-is-read-without-include). |
 
 ### Configuration from appsettings
 
@@ -369,7 +382,7 @@ services.AddNucleusSqlServerDataProvider(typeof(ShopRoot<>), options =>
     options.Database = "PortlyPrimateShop";
     options.Username = "sanctuary";
     options.Password = password;
-    options.TableNaming = TableNamingPolicy.ObjectName(2);   // tables named by the last two parts of the type name
+    options.TableNaming = TableNamingPolicy.ObjectName(2);   // for entities that name no policy; ShopRoot<T> names its own, which wins
     options.RenameFullNameTables = true;                     // adopt each existing full-name table
 });
 ```
