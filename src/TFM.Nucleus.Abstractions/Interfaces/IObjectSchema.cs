@@ -124,14 +124,24 @@ namespace TFM.Nucleus
         {
             ArgumentNullException.ThrowIfNull(property);
             string? covering = null;
-            foreach (var attribute in Type.GetCustomAttributes(typeof(TFM.Nucleus.Data.TableIndexAttribute), inherit: true))
-                if (attribute is TFM.Nucleus.Data.TableIndexAttribute { Keys.Length: > 0 } index
+            foreach (var index in DeclaredTableIndexes(Type))
+                if (index.Keys.Length > 0
                     && index.Keys[0] == property.Name
                     && (!index.Unique || index.Keys.Length == 1)
                     && (covering is null || string.CompareOrdinal(index.Name, covering) < 0))
                     covering = index.Name;
             return covering;
         }
+
+        /// <summary>
+        /// A type's [TableIndex] declarations, inherited ones included, read once per type: every
+        /// column of every table schema built asks, and reading attributes allocates them anew.
+        /// </summary>
+        private static TFM.Nucleus.Data.TableIndexAttribute[] DeclaredTableIndexes(Type type) =>
+            _declaredTableIndexes.GetOrAdd(type, static t =>
+                (TFM.Nucleus.Data.TableIndexAttribute[])t.GetCustomAttributes(typeof(TFM.Nucleus.Data.TableIndexAttribute), inherit: true));
+
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, TFM.Nucleus.Data.TableIndexAttribute[]> _declaredTableIndexes = new();
 
         public Task<IDictionary> Extract(DbDataReader reader, CancellationToken token);
 
