@@ -18,10 +18,10 @@ Each that changes what a consumer writes is in the guide's known limits.
   and under the manager's category at Information when off; it never silenced them, and the object
   log is `EnableObjectLog`. The XML on both options, `ObjectDataManager.AuditLoggerFor`'s comment
   (which said null when off) and the getting-started options table now say so.
-- **A test stack's manager is built bare** (`NucleusTestDatabase` builds it with no logger, the
-  default options and no object log sink), so a store's tests cannot set `LazyLinkReads = Throw`
-  through the stack, and the manager's warnings never reach `NucleusTestStack.Log`. Documented in
-  the testing guide; `StartStackAsync` could take the `NucleusOptions` and pass the logger.
+- **A test stack's manager logged nothing: fixed.** `NucleusTestDatabase` now builds it with the
+  stack's logger, logger factory and registered `NucleusOptions`, so its warnings reach
+  `NucleusTestStack.Log` (`LinkedObjectBatchIntegrationTests.ATestStacksManager_LogsTheWarningToTheStack`).
+  It still keeps no object log, and a test that needs other options builds its own container.
 - **A row of a load keeps the load's other rows in memory** through the `LinkLoadBatch` it is bound
   to, until a reference is first read and then until every reference of its type has been. By
   design for now; holding the rows weakly would lift it.

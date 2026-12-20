@@ -14,6 +14,9 @@ from the top until you reach a section you have already taken.
   neither now throws `InvalidOperationException` instead of using the ambient runtime; load it with
   `IObjectDataManager.LoadChildCollectionAsync`. `ILinkedObjectLoader` has two new members with
   default bodies that throw `NotSupportedException`.
+- **A test stack's manager logs to the stack.** Its warnings are in `NucleusTestStack.Log`
+  (`TFM.Nucleus.Testing`). A store test that asserts the log holds no warning may now see one, such
+  as a reference read without `Include`.
 - **`EnableAuditLogging` is described as it works:** it routes the change summaries, per entity
   category or under the manager's, and never silenced them. No behaviour changed.
 

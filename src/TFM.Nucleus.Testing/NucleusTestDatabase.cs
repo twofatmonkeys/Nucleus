@@ -123,8 +123,15 @@ public abstract class NucleusTestDatabase
         // The stack's manager is resolvable as the interface production code takes. It is built
         // here, not by AddNucleusData, so that a stack does not publish the process-wide ambient
         // runtime: several stacks live in one test process, and the last to start would take it.
+        // It logs to the stack's capture, so its warnings are in Log, with the options AddNucleus
+        // registered; it keeps no object log, so a test writes no log rows.
         services.AddSingleton<IObjectDataManager>(sp =>
-            new ObjectDataManager(sp.GetRequiredService<IDataProvider>(), sp.GetRequiredService<IObjectSchemaProvider>(), null));
+            new ObjectDataManager(
+                new DataProviderRegistry([sp.GetRequiredService<IDataProvider>()]),
+                sp.GetRequiredService<IObjectSchemaProvider>(),
+                sp.GetService<ILogger<ObjectDataManager>>(),
+                sp.GetService<ILoggerFactory>(),
+                sp.GetService<Microsoft.Extensions.Options.IOptions<NucleusOptions>>()?.Value));
         var built = services.BuildServiceProvider();
         try
         {

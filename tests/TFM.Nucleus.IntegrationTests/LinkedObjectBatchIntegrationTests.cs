@@ -170,6 +170,27 @@ namespace TFM.Nucleus.IntegrationTests
         }
 
         [Fact]
+        public async Task ATestStacksManager_LogsTheWarningToTheStack()
+        {
+            Fixture.RequireSettings();
+            using var schema = await Fixture.SchemaLockAsync();
+            using var stack = await Fixture.StartStackAsync(_ => { });
+            var seeded = await SeedAsync(stack.Manager);
+            try
+            {
+                var visits = await stack.Manager.Get<IntBatchVisit>().Where(v => v.Marker == seeded.Marker).ToListAsync(Ct);
+
+                Assert.NotNull(visits[0].Keeper);
+
+                Assert.Contains(stack.Log.Entries, e => e.Contains("IntBatchVisit.Keeper") && e.Contains("Include"));
+            }
+            finally
+            {
+                await CleanUpAsync(stack.Manager, seeded);
+            }
+        }
+
+        [Fact]
         public async Task UnderThrow_ALazyReadOnSeveralRows_IsRefused_AndAnIncludeIsNot()
         {
             await WithVisitsAsync(async (shared, seeded) =>
