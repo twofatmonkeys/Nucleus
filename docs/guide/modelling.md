@@ -52,6 +52,9 @@ defect in Nucleus: report it rather than working around it in your code.
   (`NucleusOptions.LazyLinkReads`; set it to `Throw` in a test host to fail the test instead).
 - On the asynchronous path, read a reference you did not include with `LoadLinkAsync`, not through
   the property, whose first read blocks the thread.
+- A reference's column, and a child's `Parent`, is indexed for you. A `[TableIndex]` that leads
+  with it serves as its index, so it gets no other; see
+  [Indexes over several columns](https://github.com/twofatmonkeys/Nucleus/blob/master/docs/guide/entities.md#indexes-over-several-columns).
 - See [Linked objects](https://github.com/twofatmonkeys/Nucleus/blob/master/docs/guide/relationships.md#linked-objects).
 
 ## Roots that belong to another root
@@ -59,6 +62,10 @@ defect in Nucleus: report it rather than working around it in your code.
 - Roots that belong to another root (a troop's monkeys) are a
   `NucleusLinkedCollection<TMany, TOne>` on the one, with `[LinkedBy]` naming an indexed key on the
   many. See [Linked collections](https://github.com/twofatmonkeys/Nucleus/blob/master/docs/guide/relationships.md#linked-collections).
+- The key is indexed by `[DatabaseColumn(Indexed = true)]`, or by being the first key of a
+  `[TableIndex]` on the many type that is not unique over several keys. Declare one or the other,
+  not both: a column declared `Indexed` that a `[TableIndex]` also leads with keeps two indexes,
+  and initialisation warns of it.
 - Never hold them in a private `List<T>` loaded by hand, and never save them in a loop beside the
   one: add them to the collection and save the one. A listing that reads the collection on every
   row includes it.
