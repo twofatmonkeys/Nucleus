@@ -52,6 +52,16 @@ namespace TFM.Nucleus.IntegrationTests
         }
 
         /// <summary>
+        /// A second stack on the same database with its provider's options changed by
+        /// <paramref name="configure"/> and Nucleus's by <paramref name="nucleus"/>.
+        /// </summary>
+        public Task<NucleusTestStack> StartStackAsync(Action<RelationalProviderOptions>? configure, Action<NucleusOptions> nucleus)
+        {
+            RequireSettings();
+            return Database.StartStackAsync(configure, nucleus);
+        }
+
+        /// <summary>
         /// A second stack on the same database whose only provider is rooted at
         /// <paramref name="rootType"/>, so its options (a naming policy, say) touch no table but
         /// those of the entities under that root.

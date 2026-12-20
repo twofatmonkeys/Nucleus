@@ -26,7 +26,7 @@ namespace TFM.Nucleus.Analyzers
         internal static readonly DiagnosticDescriptor RawReference = new(
             RawReferenceId,
             "A reference to an entity is stored as a raw Guid",
-            "{0}.{1} keeps the ID of a {2} as a Guid. Hold the reference as a [LinkedObject] {2} {3} instead, include it where a listing reads it, and read its ID with GetLinkedID.",
+            "{0}.{1} keeps a reference to {2} as a raw Guid. Hold it as a [LinkedObject] {2} {3} instead, include it where a listing reads it, and read its ID with GetLinkedID.",
             Category,
             DiagnosticSeverity.Warning,
             isEnabledByDefault: true,

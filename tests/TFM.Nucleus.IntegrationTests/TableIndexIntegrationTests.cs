@@ -21,6 +21,8 @@
         private const string PetTable = "tbl_TFM_Nucleus_IntegrationTests_IntCoveredPet";
         private const string PetKeeperIndex = $"NCI_{PetTable}_Keeper";
         private const string PetCoveringIndex = $"NIX_{PetTable}_KeeperName";
+        private const string PetMinderIndex = $"NCI_{PetTable}_Minder";
+        private const string PetUniqueIndex = $"NIX_{PetTable}_MinderName";
 
         protected static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -42,6 +44,9 @@
         /// included columns. An engine whose indexes carry no included columns reads the keys alone.
         /// </summary>
         protected virtual string ExpectedIndexColumns => "Batch,At,+Amount,+Name,+Notes";
+
+        /// <summary>True on an engine that filters a unique index to rows whose keys are all set.</summary>
+        protected virtual bool FiltersUniqueIndexes => false;
 
         protected abstract Task ExecuteAsync(string sql);
 
@@ -140,6 +145,21 @@
                 if (await ScalarAsync(IndexColumnsSql(PetTable, PetKeeperIndex)) is not (null or DBNull))
                     await ExecuteAsync(DropIndexSql(PetTable, PetKeeperIndex));
             }
+        }
+
+        [Fact]
+        public async Task AForeignKeyLedWithByAUniqueIndexOfSeveralKeys_KeepsItsOwnIndex_OnlyWhereUniqueIndexesAreFiltered()
+        {
+            Fixture.RequireSettings();
+            using var schema = await Fixture.SchemaLockAsync();
+
+            Assert.Equal("Minder,Name", await ScalarAsync(IndexColumnsSql(PetTable, PetUniqueIndex)));
+            var own = await ScalarAsync(IndexColumnsSql(PetTable, PetMinderIndex));
+            if (FiltersUniqueIndexes)
+                Assert.Equal("Minder", own);
+            else
+                Assert.True(own is null or DBNull);
+            Assert.Equal(DataProviderStatus.Ok, await Fixture.Provider!.CheckSchemaIsCurrentAsync());
         }
 
         [Fact]

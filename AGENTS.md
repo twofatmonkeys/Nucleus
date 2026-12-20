@@ -98,8 +98,9 @@ after the manager's own commit), then turned into entities and written in the ba
 bounded channel (10,000, new entries shed with a throttled warning), batches of 500 saved through
 the manager, a transient failure attempted 3 times in all, anything else dropped and logged, nothing
 thrown. Both logs name an object, and a changed entity value, through `ObjectDescriber`: its
-`ToString()` under a thread-local scope in which `CoreObject.ResolveLinkedObject` refuses to load,
-falling back to type and ID with a warning once per type, because that runs inside the save. Building the entities on the caller's thread cost a save about 4.5 KB an object; the
+`ToString()` under a thread-local scope in which `CoreObject.ResolveLinkedObject` reads an unloaded
+reference as null instead of loading, falling back to type and ID when it throws, with a warning
+once per type, because that runs inside the save. Building the entities on the caller's thread cost a save about 4.5 KB an object; the
 drafts cost about 2 KB. Every delete reports to the observer from
 `DbDataContext.ExecuteDeleteCore`: a delete by object carries its objects
 (`DeleteWhereQuery.DeletedObjects`), a delete by predicate reads the IDs it matches first (up to
@@ -217,9 +218,12 @@ fails initialisation without touching the rows. A child's parent column is alway
 `ColumnSchema` sets `Indexed` for the `[ParentObject]` property, so it is an ordinary column index
 (`NCI_<table>_Parent`) on every path that reads `IndexedColumns`, and an existing table gains it in
 place at its next start. A `[TableIndex]` that leads with a column indexes it
-(`IObjectSchema.GetCoveringTableIndex`, the one rule, unless the index is unique over several keys,
-which SQL Server filters): a covered parent or foreign key column gets no index of its own
-(`ColumnSchema.CoveringTableIndex`), a covered linked collection key counts as indexed, and a
+(`IObjectSchema.GetCoveringTableIndex`, the one rule, unless the index is unique over several keys
+and the engine filters it, `ISchemaDialect.FiltersUniqueIndexes`): a covered parent or foreign key
+column gets no index of its own (`ColumnSchema.CoveringTableIndex`, built for every engine and set
+for the provider's by `SchemaManager.BuildSchema`), a covered linked collection key counts as
+indexed (by the rule for every engine, because `TFM.Nucleus` knows no dialect and a model must hold
+on each), and a
 covered column declared `Indexed` keeps its index with a warning at schema build.
 
 Foreign keys are derived by `SchemaManager.BuildSchema` (`ForeignKeySchema` on

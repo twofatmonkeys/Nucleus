@@ -210,5 +210,25 @@ namespace TFM.Nucleus.IntegrationTests
                 Assert.All(visits, v => Assert.NotNull(v.Badge));
             });
         }
+
+        [Fact]
+        public async Task ATestStackStartedUnderThrow_RefusesALazyReadOnSeveralRows()
+        {
+            Fixture.RequireSettings();
+            using var schema = await Fixture.SchemaLockAsync();
+            using var stack = await Fixture.StartStackAsync(null, o => o.LazyLinkReads = LazyLinkReadPolicy.Throw);
+            var seeded = await SeedAsync(stack.Manager);
+            try
+            {
+                var visits = await stack.Manager.Get<IntBatchVisit>().Where(v => v.Marker == seeded.Marker).ToListAsync(Ct);
+
+                var ex = Assert.Throws<LinkNotIncludedException>(() => visits[0].Keeper);
+                Assert.Equal(5, ex.Rows);
+            }
+            finally
+            {
+                await CleanUpAsync(stack.Manager, seeded);
+            }
+        }
     }
 }

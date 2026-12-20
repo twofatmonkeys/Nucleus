@@ -230,10 +230,13 @@ namespace TFM.Nucleus.IntegrationTests
 
     /// <summary>
     /// A reference whose foreign key a [TableIndex] leads with, so the column gets no index of its
-    /// own. Its table is changed under the schema lock by the [TableIndex] suite.
+    /// own, and one a unique [TableIndex] of two keys leads with, which keeps its own index only
+    /// where the engine filters unique indexes. Its table is changed under the schema lock by the
+    /// [TableIndex] suite.
     /// </summary>
     [Deletable(DeleteBehavior.Hard)]
     [TableIndex("KeeperName", nameof(Keeper), nameof(Name))]
+    [TableIndex("MinderName", nameof(Minder), nameof(Name), Unique = true)]
     public class IntCoveredPet : CoreObject<IntCoveredPet>
     {
         [DatabaseColumn]
@@ -242,6 +245,10 @@ namespace TFM.Nucleus.IntegrationTests
         [LinkedObject]
         [DatabaseColumn]
         public IntCoverKeeper? Keeper { get => GetValue<IntCoverKeeper>(); set => SetValue(value); }
+
+        [LinkedObject]
+        [DatabaseColumn]
+        public IntCoverKeeper? Minder { get => GetValue<IntCoverKeeper>(); set => SetValue(value); }
     }
 
     public class IntKindWidget : CoreObject<IntKindWidget>

@@ -139,7 +139,7 @@ namespace TFM.Nucleus.Data.Schema
                 .Where(x => x.IsDatabaseEnabled && DataProviderRegistry.IsUnderRoot(x.Type, _store.RootType) && !_leftOut.Contains(x.Type)))
             {
                 if (!TableCache.ContainsKey(objSchema.Type))
-                    TableCache[objSchema.Type] = new TableSchema(objSchema, _store.TableNaming);
+                    TableCache[objSchema.Type] = CoveredForDialect(new TableSchema(objSchema, _store.TableNaming));
             }
             List<TableSchema> tables = [.. TableCache.Values];
             WarnOfCoveredIndexes(tables);
@@ -149,6 +149,19 @@ namespace TFM.Nucleus.Data.Schema
             References = new ReferenceGraph(tables.Select(t => t.ObjectSchema));
             BuildForeignKeys(tables);
             return tables;
+        }
+
+        /// <summary>
+        /// A table schema is built with the cover that holds on every engine. On an engine whose
+        /// unique indexes hold every row, a unique [TableIndex] of several keys serves a lookup by
+        /// its first key too, so its foreign key or parent column needs no index of its own.
+        /// </summary>
+        private TableSchema CoveredForDialect(TableSchema table)
+        {
+            if (!Dialect.FiltersUniqueIndexes)
+                foreach (var column in table.Columns)
+                    column.CoveringTableIndex = table.ObjectSchema.GetCoveringTableIndex(column.PropertySchema, uniqueIndexesFiltered: false);
+            return table;
         }
 
         /// <summary>

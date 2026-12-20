@@ -3,6 +3,27 @@
 What changed in behaviour, newest first, one section per piece of work. When upgrading, read down
 from the top until you reach a section you have already taken.
 
+## Final consumer-trial fixes
+
+- **A test stack takes `NucleusOptions`.** Every start method of `NucleusTestDatabase` in
+  `TFM.Nucleus.Testing`, and `StartSharedStackAsync`, has an overload with an action on them, so a
+  test can run under `LazyLinkReads = Throw` without a container of its own. The stack's schema
+  stays writable whatever the action sets.
+- **`GetRequiredLinkedID`**, new on `CoreObject` and as an extension beside `GetLinkedID`, reads
+  a required reference's ID as a `Guid` and throws `InvalidOperationException` when it holds
+  nothing.
+- **An unloaded reference read while an object is named for a log reads as null**, and the rest of
+  the object's own name is kept. It used to fail the whole name, which fell back to the type and
+  ID. A `ToString()` that throws on the empty reference (`Sanctuary!.Name`) still falls back. The
+  warning, once per type, still names the reference and `GetLinkedID`.
+- **On PostgreSQL and SQLite, a unique `[TableIndex]` over several keys serves its first key.** A
+  foreign key or `Parent` column it leads with gets no index of its own there, and the existing
+  one is dropped at the next start. Those engines create unique indexes whole, so a lookup by the
+  first key uses it. SQL Server, which filters such an index, is unchanged, and a linked
+  collection's key still needs its own index or a covering one that is not unique over several keys.
+- **NUC001 is worded without an article** ("keeps a reference to Owner as a raw Guid"), so a type
+  name that starts with a vowel no longer reads "a Owner". What it reports is unchanged.
+
 ## Follow-ups from the documentation review
 
 - **`ColumnDataType.Binary` and `LargeBinary` work.** They failed the schema build. `Binary` is a

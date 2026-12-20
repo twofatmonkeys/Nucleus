@@ -1,4 +1,6 @@
 using Microsoft.Extensions.Logging;
+using TFM.Nucleus.Data.Providers;
+using TFM.Nucleus.Data.SQLite;
 
 namespace TFM.Nucleus.Tests
 {
@@ -39,7 +41,10 @@ namespace TFM.Nucleus.Tests
         [DatabaseColumn]
         public CtiKeeper? Keeper { get => GetValue<CtiKeeper>(); set => SetValue(value); }
 
-        /// <summary>A key a unique [TableIndex] of two keys leads with, which cannot serve it alone.</summary>
+        /// <summary>
+        /// A key a unique [TableIndex] of two keys leads with, which cannot serve it alone where the
+        /// engine filters unique indexes, and can where they hold every row.
+        /// </summary>
         [LinkedObject]
         [DatabaseColumn]
         public CtiKeeper? Mentor { get => GetValue<CtiKeeper>(); set => SetValue(value); }
@@ -76,9 +81,9 @@ namespace TFM.Nucleus.Tests
 
         private static readonly Type[] Sanctuary = [typeof(CtiKeeper), typeof(CtiTroop), typeof(CtiMonkey), typeof(CtiFeeding)];
 
-        private static (RecordingSchemaStore Store, SchemaManager Manager) Build()
+        private static (RecordingSchemaStore Store, SchemaManager Manager) Build(ISchemaDialect? dialect = null)
         {
-            var store = new RecordingSchemaStore(Empty, Sanctuary) { ForeignKeys = true };
+            var store = new RecordingSchemaStore(Empty, Sanctuary) { ForeignKeys = true, Dialect = dialect ?? new SqlServerSchemaDialect(null) };
             var manager = store.Manager();
             manager.BuildSchema();
             return (store, manager);
@@ -128,6 +133,37 @@ namespace TFM.Nucleus.Tests
 
             Assert.True(mentor.HasForeignKey);
             Assert.True(mentor.HasColumnIndex);
+        }
+
+        [Theory]
+        [InlineData(nameof(CtiMonkey.Mentor), "MentorBorn")]
+        [InlineData(nameof(CtiMonkey.Keeper), "KeeperBorn")]
+        [InlineData(nameof(CtiMonkey.Carer), "Carer")]
+        [InlineData(nameof(CtiMonkey.Backup), null)]
+        [InlineData(nameof(CtiMonkey.Born), null)]
+        public void WhereUniqueIndexesHoldEveryRow_AUniqueIndexOfSeveralKeys_CoversItsFirstKey(string property, string? index)
+        {
+            IObjectSchema schema = ObjectSchema.Get<CtiMonkey>();
+
+            Assert.Equal(index, schema.GetCoveringTableIndex(schema.GetProperty(property), uniqueIndexesFiltered: false));
+        }
+
+        public static TheoryData<string> WholeUniqueIndexDialects => ["SQLite", "PostgreSQL"];
+
+        private static ISchemaDialect WholeUniqueIndexDialect(string name) =>
+            name == "SQLite" ? new SqliteSchemaDialect() : new TFM.Nucleus.Data.PostgreSQL.PostgresSchemaDialect("public", null);
+
+        [Theory]
+        [MemberData(nameof(WholeUniqueIndexDialects))]
+        public void OnAnEngineWhoseUniqueIndexesHoldEveryRow_AForeignKeyLedWithByAUniqueIndexOfSeveralKeys_GetsNoIndexOfItsOwn(string engine)
+        {
+            var (_, manager) = Build(WholeUniqueIndexDialect(engine));
+            var mentor = Column<CtiMonkey>(manager, nameof(CtiMonkey.Mentor));
+
+            Assert.True(mentor.HasForeignKey);
+            Assert.Equal("MentorBorn", mentor.CoveringTableIndex);
+            Assert.False(mentor.HasColumnIndex);
+            Assert.True(Column<CtiMonkey>(manager, nameof(CtiMonkey.Backup)).HasColumnIndex);
         }
 
         [Fact]

@@ -384,6 +384,9 @@ A reference's ID, and its entity on the asynchronous path, have reads of their o
 // the keeper. ToString, Validate and code that matches rows by keeper read it this way.
 Guid? keeperId = loaded.GetLinkedID(r => r.Keeper);
 
+// A required reference: its ID, or an InvalidOperationException when it holds nothing.
+Guid requiredKeeperId = loaded.GetRequiredLinkedID(r => r.Keeper);
+
 // The keeper on the asynchronous path, kept on the resident: reading Keeper after it runs no query.
 var keeper = await loaded.LoadLinkAsync(r => r.Keeper, ct);
 
@@ -395,8 +398,11 @@ await residents.LoadLinkAsync(r => r.Keeper, ct);
 - `GetLinkedID` reads the ID as the object holds it and never loads the entity. It is what
   `ToString()`, `Validate()`, a mapping to a DTO's `KeeperId` and code that groups or matches rows by
   the reference read. While an object is named for a log, inside the save, a reference read
-  through its property is refused rather than loaded, so `ToString()` must read it this way. A change not yet saved reads as the property does. A child's `Parent` reads
-  the same way. A query needs none of it: `r => r.Keeper!.ID == id` is translated to the column.
+  through its property reads as null rather than loading, so `ToString()` must read it this way. A change not yet saved reads as the property does. A child's `Parent` reads
+  the same way.
+- `GetRequiredLinkedID` is the same read for a reference the code relies on: it returns the `Guid`,
+  and throws `InvalidOperationException` naming the type and property when the reference holds
+  nothing, instead of `GetLinkedID(...)!.Value`. A query needs none of it: `r => r.Keeper!.ID == id` is translated to the column.
 - `LoadLinkAsync` loads the entity on the asynchronous path and keeps it, so the property's next read
   runs no query. On one row of a load it reads every row's reference, as the property's first read
   does. Over a list, it reads the references of every object in it in one query.
@@ -430,6 +436,9 @@ services.AddNucleus(options =>
     options.LazyLinkReads = LazyLinkReadPolicy.Throw;
 });
 ```
+
+A test stack from `TFM.Nucleus.Testing` takes the same option when it starts (see
+[Testing against a live database](testing.md#testing-against-a-live-database)).
 
 ### Including a reference
 

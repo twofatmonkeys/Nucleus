@@ -82,10 +82,12 @@ namespace TFM.Nucleus.Data.Schema
 
         /// <summary>
         /// The [TableIndex] that serves a lookup by this column alone
-        /// (<see cref="IObjectSchema.GetCoveringTableIndex"/>), or null. The index a column would
-        /// get only because it is a foreign key or a child's parent column is then not created.
+        /// (<see cref="IObjectSchema.GetCoveringTableIndex(IPropertySchema, bool)"/>), or null. The
+        /// index a column would get only because it is a foreign key or a child's parent column is
+        /// then not created. Set for every engine when built, and for the provider's engine by
+        /// <c>SchemaManager.BuildSchema</c>.
         /// </summary>
-        public string? CoveringTableIndex { get; }
+        public string? CoveringTableIndex { get; internal set; }
 
         /// <summary>
         /// True when the column gets an index of its own (plain or unique): declared, unique, or a
