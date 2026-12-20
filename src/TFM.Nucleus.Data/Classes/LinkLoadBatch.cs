@@ -55,8 +55,9 @@ namespace TFM.Nucleus.Data
     /// the first read of a <c>[LinkedObject]</c> (or a standalone child's parent) on any row reads
     /// it for every row of the same type in the load that holds it unread, in one query, and rows
     /// holding the same ID are given one instance, as an <c>Include</c> gives them. Everything else
-    /// goes to the stack's loader. The rows are held until each of their types has had every
-    /// reference read, then let go, so a row kept for long does not keep the rest of the load.
+    /// goes to the stack's loader. The batch never keeps a row: it holds the load's container
+    /// weakly until its first read, then only the IDs the rows held, so a row the caller keeps does
+    /// not keep the rest of the load.
     /// </summary>
     /// <remarks>
     /// Lock order: a row's own lock (taken by the property read), then this batch's; the batch
@@ -67,11 +68,19 @@ namespace TFM.Nucleus.Data
     {
         private readonly ILinkedObjectLoader _inner;
         // Made on the first read the batch serves, so a load whose rows never read a reference
-        // costs only the batch itself.
+        // costs only the batch and the weak reference to its rows.
         private SemaphoreSlim? _gate;
-        private System.Collections.IEnumerable? _roots;
-        private Dictionary<Type, List<ICoreObject>>? _byType;
+        // The load's rows, held weakly: a row the caller keeps holds the batch, and a strong
+        // reference here would keep every other row of the load alive with it.
+        private WeakReference<System.Collections.IEnumerable>? _roots;
+        private bool _grouped;
+        // What the rows held when the batch first served a read: the unloaded IDs per type and
+        // property, and how many rows held one. IDs only, so no row is kept.
+        private Dictionary<(Type Type, string Link), (HashSet<Guid> Ids, int Rows)>? _held;
         private Dictionary<(Type Type, string Link), Dictionary<Guid, ICoreObject?>>? _read;
+        // The results the batch read, which hold the loads of those entities, so a reference they
+        // hold in turn is read for all of them while the rows that point at them are in use.
+        private List<IReadOnlyDictionary<Guid, ICoreObject>>? _results;
 
         private SemaphoreSlim Gate => LazyInitializer.EnsureInitialized(ref _gate, static () => new SemaphoreSlim(1, 1));
 
@@ -122,9 +131,11 @@ namespace TFM.Nucleus.Data
 
         /// <summary>
         /// The load's rows, set once they are bound: the batch finds the other rows of a type
-        /// through them. Kept as given, not copied, and walked only on the first read it serves.
+        /// through them on the first read it serves. Held weakly, so give the container the caller
+        /// keeps (the load's collection, or the collection the rows were read into): once nothing
+        /// holds it, the rows still in use read their references one at a time.
         /// </summary>
-        public void SetRows(System.Collections.IEnumerable roots) => _roots = roots;
+        public void SetRows(System.Collections.IEnumerable roots) => _roots = new WeakReference<System.Collections.IEnumerable>(roots);
 
         LinkReadGuard? ILinkReadGuarded.LinkReads => (_inner as ILinkReadGuarded)?.LinkReads;
 
@@ -149,7 +160,7 @@ namespace TFM.Nucleus.Data
                     return _inner.LoadLinkedObject(holder, link, id);
                 if (!link.IsParentObject && (_inner as ILinkReadGuarded)?.LinkReads is { } guard && !((ILinkReadGuarded)this).AnswersFromMemory(link.Type))
                     guard.Check(holder.GetType(), link, held.Rows);
-                Keep(holder, link, _inner.LoadLinkedObjects(link.Type, held.Ids));
+                Keep(holder, link, held.Ids, _inner.LoadLinkedObjects(link.Type, held.Ids));
                 if (Read(holder, link, id, out entity) == Answer.Found)
                     return entity;
             }
@@ -177,7 +188,7 @@ namespace TFM.Nucleus.Data
                 if (held.Rows < 2)
                     return await _inner.LoadLinkedObjectAsync(holder, link, id, cancellationToken).ConfigureAwait(false);
                 // An explicit asynchronous read is the caller's choice, so the policy has nothing to say.
-                Keep(holder, link, await _inner.LoadLinkedObjectsAsync(link.Type, held.Ids, cancellationToken).ConfigureAwait(false));
+                Keep(holder, link, held.Ids, await _inner.LoadLinkedObjectsAsync(link.Type, held.Ids, cancellationToken).ConfigureAwait(false));
                 if (Read(holder, link, id, out entity) == Answer.Found)
                     return entity;
             }
@@ -236,66 +247,63 @@ namespace TFM.Nucleus.Data
             return Answer.Found;
         }
 
-        /// <summary>Keeps what one read found for every ID it asked, and lets the rows go once their type has nothing left to read.</summary>
-        private void Keep(ICoreObject holder, IPropertySchema link, IReadOnlyDictionary<Guid, ICoreObject> found)
+        /// <summary>Keeps what one read found for every ID it asked, and lets go of the IDs it no longer needs.</summary>
+        private void Keep(ICoreObject holder, IPropertySchema link, IReadOnlyCollection<Guid> asked, IReadOnlyDictionary<Guid, ICoreObject> found)
         {
-            var type = holder.GetType();
-            var entities = new Dictionary<Guid, ICoreObject?>();
-            foreach (var row in _byType![type])
-                if (row.GetPropertyValue(link.Name) is Guid id && id != Guid.Empty)
-                    entities[id] = found.TryGetValue(id, out var entity) ? entity : null;
-            (_read ??= [])[(type, link.Name)] = entities;
-            var schema = holder.ObjectSchema;
-            var references = (schema.LinkedObjectProperties?.Length ?? 0) + (schema.HasParentObject ? 1 : 0);
-            var done = 0;
-            foreach (var key in _read.Keys)
-                if (key.Type == type)
-                    done++;
-            if (done >= references)
-                _byType.Remove(type);
+            var key = (holder.GetType(), link.Name);
+            var entities = new Dictionary<Guid, ICoreObject?>(asked.Count);
+            foreach (var id in asked)
+                entities[id] = found.TryGetValue(id, out var entity) ? entity : null;
+            (_read ??= [])[key] = entities;
+            _held!.Remove(key);
+            (_results ??= []).Add(found);
         }
 
-        /// <summary>The distinct IDs the rows of the holder's type hold unread in the property, and how many rows hold one.</summary>
-        private (List<Guid> Ids, int Rows) HeldIds(ICoreObject holder, IPropertySchema link)
+        /// <summary>The distinct IDs the rows of the holder's type held unread in the property, and how many rows held one.</summary>
+        private (IReadOnlyCollection<Guid> Ids, int Rows) HeldIds(ICoreObject holder, IPropertySchema link)
         {
-            var type = holder.GetType();
-            if (!(_byType ??= Group()).TryGetValue(type, out var rows))
-                return ([], 0);
-            var ids = new HashSet<Guid>();
-            var holding = 0;
-            foreach (var row in rows)
-                if (row.GetPropertyValue(link.Name) is Guid id && id != Guid.Empty)
-                {
-                    ids.Add(id);
-                    holding++;
-                }
-            return ([.. ids], holding);
+            if (!_grouped)
+            {
+                _held = Group(holder);
+                _grouped = true;
+            }
+            return _held!.TryGetValue((holder.GetType(), link.Name), out var held) ? (held.Ids, held.Rows) : ([], 0);
         }
 
         /// <summary>
-        /// Every object of the load by type: the rows, their loaded children and linked collection
-        /// members at every depth, and the entities their included references hold. Walked once,
-        /// on the first read the batch serves; the rows are let go after it.
+        /// What every object of the load holds unread, by type and property: the rows, their loaded
+        /// children and linked collection members at every depth, and the entities their included
+        /// references hold. Walked once, on the first read the batch serves; the rows are let go
+        /// after it. When the caller has let the load's container go (a <c>LoadByID</c> hands back
+        /// the row, not the collection), the walk starts from the root that
+        /// <paramref name="holder"/> belongs to, as far as it holds its owners, so the rows the
+        /// caller still has through it are found.
         /// </summary>
-        private Dictionary<Type, List<ICoreObject>> Group()
+        private Dictionary<(Type Type, string Link), (HashSet<Guid> Ids, int Rows)> Group(ICoreObject holder)
         {
-            var byType = new Dictionary<Type, List<ICoreObject>>();
+            var held = new Dictionary<(Type Type, string Link), (HashSet<Guid> Ids, int Rows)>();
+            System.Collections.IEnumerable? roots = null;
+            _roots?.TryGetTarget(out roots);
+            _roots = null;
             var seen = new HashSet<ICoreObject>(ReferenceEqualityComparer.Instance);
             var pending = new Stack<ICoreObject>();
-            foreach (var root in _roots ?? Array.Empty<ICoreObject>())
-                if (root is ICoreObject obj)
-                    pending.Push(obj);
-            _roots = null;
+            if (roots is null)
+                pending.Push(TopOf(holder));
+            else
+                foreach (var root in roots)
+                    if (root is ICoreObject obj)
+                        pending.Push(obj);
             while (pending.Count > 0)
             {
                 var obj = pending.Pop();
                 if (!seen.Add(obj))
                     continue;
-                var type = obj.GetType();
-                if (!byType.TryGetValue(type, out var list))
-                    byType[type] = list = [];
-                list.Add(obj);
                 var schema = obj.ObjectSchema;
+                if (schema.HasLinkedObjects)
+                    foreach (var link in schema.LinkedObjectProperties!)
+                        Note(held, obj, link.Name);
+                if (schema.HasParentObject)
+                    Note(held, obj, schema.ParentObjectProperty!.Name);
                 if (schema.HasNucleusChildCollections)
                     foreach (var collection in obj.NucleusChildCollections)
                         if (collection.IsLoaded)
@@ -310,7 +318,47 @@ namespace TFM.Nucleus.Data
                     foreach (var referenced in schema.GetLinkedObjects(obj))
                         pending.Push(referenced);
             }
-            return byType;
+            return held;
         }
+
+        /// <summary>The highest owner of <paramref name="obj"/> it holds as an object: itself for a root.</summary>
+        private static ICoreObject TopOf(ICoreObject obj)
+        {
+            while (obj.ObjectSchema.ParentObjectProperty is { } parent && obj.GetPropertyValue(parent.Name) is ICoreObject owner)
+                obj = owner;
+            return obj;
+        }
+
+        /// <summary>Notes the ID a row holds unread in a property, if it holds one.</summary>
+        private static void Note(Dictionary<(Type Type, string Link), (HashSet<Guid> Ids, int Rows)> held, ICoreObject obj, string property)
+        {
+            if (obj.GetPropertyValue(property) is not Guid id || id == Guid.Empty)
+                return;
+            var key = (obj.GetType(), property);
+            if (!held.TryGetValue(key, out var entry))
+                entry = ([], 0);
+            entry.Ids.Add(id);
+            held[key] = (entry.Ids, entry.Rows + 1);
+        }
+    }
+
+    /// <summary>
+    /// The entities one batched read found, by ID, holding the container they were loaded into:
+    /// the batch that asked keeps this, which keeps the entities' own batch able to find them, so a
+    /// reference they hold in turn is read for all of them. Read-only, as the loader contract says.
+    /// </summary>
+    internal sealed class LoadedEntities(Dictionary<Guid, ICoreObject> byId, System.Collections.IEnumerable rows) : IReadOnlyDictionary<Guid, ICoreObject>
+    {
+        /// <summary>The container the entities were loaded into, held so their batch's weak reference to it stays good.</summary>
+        public System.Collections.IEnumerable Rows { get; } = rows;
+
+        public ICoreObject this[Guid key] => byId[key];
+        public IEnumerable<Guid> Keys => byId.Keys;
+        public IEnumerable<ICoreObject> Values => byId.Values;
+        public int Count => byId.Count;
+        public bool ContainsKey(Guid key) => byId.ContainsKey(key);
+        public bool TryGetValue(Guid key, [System.Diagnostics.CodeAnalysis.MaybeNullWhen(false)] out ICoreObject value) => byId.TryGetValue(key, out value);
+        public IEnumerator<KeyValuePair<Guid, ICoreObject>> GetEnumerator() => byId.GetEnumerator();
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
     }
 }

@@ -1133,9 +1133,11 @@ namespace TFM.Nucleus.Data
                         found[id] = cached;
                 return found;
             }
-            foreach (var row in LoadCore<T>(ByIdsPredicate<T>(keys), [], [], false))
+            var rows = LoadCore<T>(ByIdsPredicate<T>(keys), [], [], false);
+            foreach (var row in rows)
                 found[row.ID] = row;
-            return found;
+            // Holds the load's collection, which the entities' own batch finds them through.
+            return new LoadedEntities(found, rows);
         }
 
         private async Task<IReadOnlyDictionary<Guid, ICoreObject>> LoadLinkedObjectsOfAsync<T>(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken)
@@ -1152,9 +1154,10 @@ namespace TFM.Nucleus.Data
                         found[id] = cached;
                 return found;
             }
-            foreach (var row in await LoadCoreAsync<T>(ByIdsPredicate<T>(keys), [], [], false, cancellationToken).ConfigureAwait(false))
+            var rows = await LoadCoreAsync<T>(ByIdsPredicate<T>(keys), [], [], false, cancellationToken).ConfigureAwait(false);
+            foreach (var row in rows)
                 found[row.ID] = row;
-            return found;
+            return new LoadedEntities(found, rows);
         }
 
         private static List<Guid> DistinctIds(IReadOnlyCollection<Guid> ids)

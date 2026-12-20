@@ -1,8 +1,24 @@
+using System.Runtime.CompilerServices;
 using Microsoft.Extensions.Logging;
 using TFM.Nucleus.Abstractions.Interfaces;
 
 namespace TFM.Nucleus.Tests
 {
+    /// <summary>An order whose lines each point at a target: references below a single root.</summary>
+    public class LbOrder : CoreObject<LbOrder>
+    {
+        [DatabaseColumn] public string? Name { get => GetValue<string>(); set => SetValue(value); }
+
+        public NucleusChildCollection<LbLine, LbOrder> Lines => GetChildCollection<LbLine, LbOrder>();
+    }
+
+    public class LbLine : CoreChildObject<LbLine, LbOrder>
+    {
+        [LinkedObject]
+        [DatabaseColumn]
+        public CmLinkTarget? Target { get => GetValue<CmLinkTarget>(); set => SetValue(value); }
+    }
+
     /// <summary>
     /// What a reference holds and how its first read is served: <c>GetLinkedID</c> reads the ID
     /// without loading; the rows of one load read a reference together, in one batch, sharing one
@@ -229,6 +245,8 @@ namespace TFM.Nucleus.Tests
             var rows = Load(stack, [.. ids.Concat(ids).Cast<Guid?>()]);
 
             var reads = await Task.WhenAll(rows.Select(r => Task.Run(() => r.Target)));
+            // The batch holds the load weakly: the rows are in use, so their container is kept.
+            GC.KeepAlive(rows);
 
             Assert.Equal(1, stack.Batched);
             Assert.Equal(0, stack.Single);
@@ -247,6 +265,92 @@ namespace TFM.Nucleus.Tests
             Assert.NotNull(rows[1].Target);
 
             Assert.All(rows, r => Assert.Empty(((ICoreObject)r).ChangedProperties));
+        }
+
+        // ---- Memory: the batch keeps no row ------------------------------------------------------
+
+        /// <summary>One row of a load kept, a weak reference to another, and nothing else holding the load.</summary>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static (CmLinkSource Kept, WeakReference<CmLinkSource> Other) KeepOneRow(StackLoader stack, Guid id, bool readFirst)
+        {
+            var rows = Load(stack, id, id, id);
+            if (readFirst)
+                Assert.NotNull(rows[0].Target);
+            return (rows[0], new WeakReference<CmLinkSource>(rows[1]));
+        }
+
+        private static void Collect()
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+        }
+
+        [Fact]
+        public void ARowKeptBeforeAnyRead_DoesNotKeepTheRestOfItsLoad()
+        {
+            var stack = new StackLoader();
+            var (kept, other) = KeepOneRow(stack, stack.Add(Guid.NewGuid()).ID, readFirst: false);
+
+            Collect();
+
+            Assert.False(other.TryGetTarget(out _));
+            GC.KeepAlive(kept);
+        }
+
+        [Fact]
+        public void ARowKeptAfterARead_DoesNotKeepTheRestOfItsLoad()
+        {
+            var stack = new StackLoader();
+            var (kept, other) = KeepOneRow(stack, stack.Add(Guid.NewGuid()).ID, readFirst: true);
+
+            Collect();
+
+            Assert.False(other.TryGetTarget(out _));
+            Assert.Equal(1, stack.Batched);
+            GC.KeepAlive(kept);
+        }
+
+        /// <summary>
+        /// An order with three lines each holding a target, bound as a load of the order binds them,
+        /// with the load's container already let go, as a LoadByID lets it go.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static LbOrder LoadedOrderWithoutItsContainer(StackLoader stack, Guid a, Guid b)
+        {
+            var order = new LbOrder { Name = "bananas" };
+            foreach (var id in new[] { a, b, a })
+            {
+                var line = new LbLine();
+                ((ICoreObject)line).BindValue(nameof(LbLine.Target), id);
+                order.Lines.Add(line);
+            }
+            ((ICoreObject)order).CommitChanges();
+            var container = new List<LbOrder> { order };
+            var loader = LinkLoadBatch.For(stack, ObjectSchema.Get<LbOrder>(), container.Count, linkedResults: true)!;
+            Assert.IsType<LinkLoadBatch>(loader).SetRows(container);
+            foreach (var line in order.Lines)
+                ((ICoreObject)line).BindLinkedObjectLoader(loader);
+            ((ICoreObject)order).BindLinkedObjectLoader(loader);
+            return order;
+        }
+
+        [Fact]
+        public void ALoadWhoseContainerIsGone_StillReadsTheRowsTheRootHolds_Together()
+        {
+            var stack = new StackLoader();
+            Guid a = Guid.NewGuid(), b = Guid.NewGuid();
+            stack.Add(a);
+            stack.Add(b);
+            var order = LoadedOrderWithoutItsContainer(stack, a, b);
+            Collect();
+
+            var targets = order.Lines.Select(l => l.Target).ToList();
+
+            Assert.Equal(1, stack.Batched);
+            Assert.Equal(0, stack.Single);
+            Assert.Same(targets[0], targets[2]);
+            Assert.Equal(b, targets[1]!.ID);
         }
 
         // ---- The policy ----------------------------------------------------------------------------

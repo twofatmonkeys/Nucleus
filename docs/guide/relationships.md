@@ -339,7 +339,9 @@ On a row of a load of several rows, that first read loads the reference for ever
 that holds one, in one query, and rows that hold the same ID share one instance, as an included
 reference does. A listing of 500 rows that reads the reference without including it costs one
 query more than with `Include`, not 500. The rows of the load, their children and what they
-included all count as the load's rows. A stream's rows are read one at a time and load their own.
+included all count as the load's rows, while you hold the load's collection or a root it returned;
+rows kept after it is let go read their own. A stream's rows are read one at a time and load their
+own.
 
 The column has a foreign key (see [Foreign keys](schema.md#foreign-keys)), so the referenced entity
 cannot be deleted while a live row points at it, and a save of a reference to an entity that was

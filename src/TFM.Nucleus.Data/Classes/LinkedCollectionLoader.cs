@@ -23,7 +23,7 @@ namespace TFM.Nucleus.Data
                 return;
             var members = KeyedRowLoader.Rows(provider, collection.MemberType, KeyOf(collection), collection.Owner.ID, linkLoader);
             collection.AttachLoaded(members);
-            KeyedRowLoader.CompleteTaken(collection.Members, members, linkLoader);
+            KeyedRowLoader.CompleteTaken(collection.Members, collection as System.Collections.IEnumerable ?? collection.Members, members, linkLoader);
         }
 
         /// <inheritdoc cref="Load"/>
@@ -36,7 +36,7 @@ namespace TFM.Nucleus.Data
             var members = await KeyedRowLoader.RowsAsync(provider, collection.MemberType, KeyOf(collection), collection.Owner.ID, linkLoader, token)
                 .ConfigureAwait(false);
             collection.AttachLoaded(members);
-            KeyedRowLoader.CompleteTaken(collection.Members, members, linkLoader);
+            KeyedRowLoader.CompleteTaken(collection.Members, collection as System.Collections.IEnumerable ?? collection.Members, members, linkLoader);
         }
 
         /// <summary>The many type's key property the collection is kept by.</summary>

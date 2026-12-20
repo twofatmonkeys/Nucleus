@@ -14,6 +14,8 @@ from the top until you reach a section you have already taken.
   neither now throws `InvalidOperationException` instead of using the ambient runtime; load it with
   `IObjectDataManager.LoadChildCollectionAsync`. `ILinkedObjectLoader` has two new members with
   default bodies that throw `NotSupportedException`.
+- **A row kept from a load no longer keeps the rest of the load in memory.** References are still
+  read for every row together while the load's collection, or a root it returned, is in use.
 - **A test stack's manager logs to the stack.** Its warnings are in `NucleusTestStack.Log`
   (`TFM.Nucleus.Testing`). A store test that asserts the log holds no warning may now see one, such
   as a reference read without `Include`.

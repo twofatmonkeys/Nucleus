@@ -51,12 +51,13 @@ namespace TFM.Nucleus.Data
             return [.. keys];
         }
 
-        private static Dictionary<Guid, ICoreObject> ById(List<ICoreObject> rows)
+        /// <summary>The rows by ID, holding the list they were read into, which their batch finds them through.</summary>
+        private static LoadedEntities ById(List<ICoreObject> rows)
         {
             var found = new Dictionary<Guid, ICoreObject>(rows.Count);
             foreach (var row in rows)
                 found[row.ID] = row;
-            return found;
+            return new LoadedEntities(found, rows);
         }
 
         public ICoreObject? LoadLinkedObject(Type type, Guid id)

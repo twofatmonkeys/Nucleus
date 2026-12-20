@@ -340,7 +340,10 @@ under a lock and keeps it as the stored value, so the object is not dirty. A loa
 to a `LinkLoadBatch` over the stack's loader instead, asked of the schema first: the first read of a
 reference on any row reads it for every row of the type in the load that holds it unread, in one
 `ILinkedObjectLoader.LoadLinkedObjects` call, and each row takes its entity from the batch on its
-own read, so rows share an instance and the batch never locks another row. `LinkReadGuard` applies
+own read, so rows share an instance and the batch never locks another row. The batch keeps no
+row: it holds the load's container weakly until its first read (`SetRows`; a container the caller
+keeps, or a `LoadedEntities` result the asking batch holds), then only the IDs the rows held, and
+falls back to the reading row's root when the container is gone. `LinkReadGuard` applies
 `NucleusOptions.LazyLinkReads` there (the manager's, handed to the contexts it creates through
 `IContextObserver.LinkReads`, else the provider's, `Warn`). `CoreObject.GetLinkedID` reads the held
 ID without loading, and `LoadLinkAsync` loads on the asynchronous path. Nothing else may read a
