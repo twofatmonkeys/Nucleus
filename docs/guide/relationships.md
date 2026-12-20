@@ -431,6 +431,9 @@ services.AddNucleus(options =>
 });
 ```
 
+A test stack from `TFM.Nucleus.Testing` takes the same option when it starts (see
+[Testing against a live database](testing.md#testing-against-a-live-database)).
+
 ### Including a reference
 
 Like a lazy collection's, that first read is a round trip the call site does not show. A listing

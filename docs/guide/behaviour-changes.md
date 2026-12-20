@@ -3,6 +3,13 @@
 What changed in behaviour, newest first, one section per piece of work. When upgrading, read down
 from the top until you reach a section you have already taken.
 
+## Final consumer-trial fixes
+
+- **A test stack takes `NucleusOptions`.** Every start method of `NucleusTestDatabase` in
+  `TFM.Nucleus.Testing`, and `StartSharedStackAsync`, has an overload with an action on them, so a
+  test can run under `LazyLinkReads = Throw` without a container of its own. The stack's schema
+  stays writable whatever the action sets.
+
 ## Follow-ups from the documentation review
 
 - **`ColumnDataType.Binary` and `LargeBinary` work.** They failed the schema build. `Binary` is a

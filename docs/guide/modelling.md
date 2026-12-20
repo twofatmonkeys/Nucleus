@@ -53,7 +53,7 @@ defect in Nucleus: report it rather than working around it in your code.
   the referenced entities by their IDs by hand. A reference read without `Include` on the
   synchronous path is read for every row of the load in one query, and logs a warning naming the
   `Include` to add, once per type and property (`NucleusOptions.LazyLinkReads`; set it to `Throw`
-  in a test host to fail the test instead).
+  in a test host, or start a test stack with it, to fail the test instead).
 - On the asynchronous path, read a reference you did not include with `LoadLinkAsync`, not through
   the property, whose first read blocks the thread.
 - A reference's column, and a child's `Parent`, is indexed for you while it has a foreign key; a

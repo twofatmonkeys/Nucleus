@@ -60,6 +60,13 @@ public sealed class PostgresTestDatabase : NucleusTestDatabase
         return StartStackAsync((RelationalProviderOptions options) => configure((TFM.Nucleus.Data.PostgreSQL.PostgresConfiguration)options));
     }
 
+    /// <summary>A stack with its settings changed by <paramref name="configure"/> and its <see cref="NucleusOptions"/> by <paramref name="nucleus"/>.</summary>
+    public Task<NucleusTestStack> StartStackAsync(Action<TFM.Nucleus.Data.PostgreSQL.PostgresConfiguration> configure, Action<NucleusOptions> nucleus)
+    {
+        ArgumentNullException.ThrowIfNull(configure);
+        return StartStackAsync((RelationalProviderOptions options) => configure((TFM.Nucleus.Data.PostgreSQL.PostgresConfiguration)options), nucleus);
+    }
+
     /// <inheritdoc />
     public override async Task ExecuteAsync(string sql, CancellationToken token = default)
     {

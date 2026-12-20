@@ -87,6 +87,20 @@ public abstract class NucleusTestDatabase
     }
 
     /// <summary>
+    /// A stack with its provider's options changed by <paramref name="configure"/> and the
+    /// stack's <see cref="NucleusOptions"/> by <paramref name="nucleus"/>, such as
+    /// <c>o =&gt; o.LazyLinkReads = LazyLinkReadPolicy.Throw</c>, so a reference read without
+    /// <c>Include</c> fails the test. The schema stays writable whatever it sets.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The database is not configured, or the schema initialisation failed.</exception>
+    public Task<NucleusTestStack> StartStackAsync(Action<RelationalProviderOptions>? configure, Action<NucleusOptions> nucleus)
+    {
+        ArgumentNullException.ThrowIfNull(nucleus);
+        RequireSettings();
+        return StartStackAsync(services => AddProvider(services, configure ?? (_ => { })), nucleus);
+    }
+
+    /// <summary>
     /// Starts a stack while holding <see cref="SchemaLockAsync"/>, the way a fixture boots the
     /// stack its suites share, so two test processes on one database never initialise its schema at once.
     /// </summary>
@@ -96,6 +110,20 @@ public abstract class NucleusTestDatabase
         RequireSettings();
         using var schema = await SchemaLockAsync(token);
         return await StartStackAsync();
+    }
+
+    /// <summary>
+    /// <see cref="StartSharedStackAsync(CancellationToken)"/> with the stack's
+    /// <see cref="NucleusOptions"/> changed by <paramref name="nucleus"/>, so a fixture's suites
+    /// run under it: <c>o =&gt; o.LazyLinkReads = LazyLinkReadPolicy.Throw</c>, say.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The database is not configured, or the schema initialisation failed.</exception>
+    public async Task<NucleusTestStack> StartSharedStackAsync(Action<NucleusOptions> nucleus, CancellationToken token = default)
+    {
+        ArgumentNullException.ThrowIfNull(nucleus);
+        RequireSettings();
+        using var schema = await SchemaLockAsync(token);
+        return await StartStackAsync((Action<RelationalProviderOptions>?)null, nucleus);
     }
 
     /// <summary>
@@ -110,15 +138,40 @@ public abstract class NucleusTestDatabase
         return StartStackAsync(services => AddRootedProvider(services, rootType, configure ?? (_ => { })));
     }
 
+    /// <inheritdoc cref="StartRootedStackAsync(Type, Action{RelationalProviderOptions}?)"/>
+    /// <param name="rootType">The type the provider is rooted at.</param>
+    /// <param name="configure">Changes the provider's options.</param>
+    /// <param name="nucleus">Changes the stack's <see cref="NucleusOptions"/>.</param>
+    public Task<NucleusTestStack> StartRootedStackAsync(Type rootType, Action<RelationalProviderOptions>? configure, Action<NucleusOptions> nucleus)
+    {
+        ArgumentNullException.ThrowIfNull(rootType);
+        ArgumentNullException.ThrowIfNull(nucleus);
+        RequireSettings();
+        return StartStackAsync(services => AddRootedProvider(services, rootType, configure ?? (_ => { })), nucleus);
+    }
+
     /// <summary>Boots AddNucleus plus the provider <paramref name="addProvider"/> registers and initialises its schema.</summary>
-    protected async Task<NucleusTestStack> StartStackAsync(Action<IServiceCollection> addProvider)
+    protected Task<NucleusTestStack> StartStackAsync(Action<IServiceCollection> addProvider) => StartStackAsync(addProvider, null);
+
+    /// <summary>
+    /// Boots AddNucleus, with its options changed by <paramref name="nucleus"/> and the schema
+    /// kept writable, plus the provider <paramref name="addProvider"/> registers, and initialises
+    /// its schema.
+    /// </summary>
+    protected async Task<NucleusTestStack> StartStackAsync(Action<IServiceCollection> addProvider, Action<NucleusOptions>? nucleus)
     {
         ArgumentNullException.ThrowIfNull(addProvider);
         await PrepareDatabaseAsync();
         var services = new ServiceCollection();
         var log = new CapturingLoggerProvider();
         services.AddLogging(builder => builder.AddProvider(log));
-        services.AddNucleus();
+        services.AddNucleus(options =>
+        {
+            options.ReadOnlySchema = false;
+            nucleus?.Invoke(options);
+            // A test stack creates and updates its tables, whatever the test changed.
+            options.ReadOnlySchema = false;
+        });
         addProvider(services);
         // The stack's manager is resolvable as the interface production code takes. It is built
         // here, not by AddNucleusData, so that a stack does not publish the process-wide ambient

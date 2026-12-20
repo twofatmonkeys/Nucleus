@@ -717,5 +717,15 @@ namespace PortlyPrimate
             #endregion
             Assert.NotNull(desk);
         }
+
+        public static async Task TestingWithOptionsAsync(NucleusTestDatabase database, CancellationToken ct)
+        {
+            #region testing-options
+            // A listing that reads a reference it did not include fails the test.
+            using var schemaLock = await database.SchemaLockAsync(ct);
+            using var stack = await database.StartStackAsync(null, options => options.LazyLinkReads = LazyLinkReadPolicy.Throw);
+            #endregion
+            Assert.NotNull(stack.Manager);
+        }
     }
 }
