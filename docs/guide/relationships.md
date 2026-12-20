@@ -223,8 +223,9 @@ You choose what the rows cost:
 - `Include(r => r.Naps)` on the parent's read loads them in the same round trip, for every
   parent it returns. A listing that reads the collection on every row does this.
 - `await collection.LoadAsync()` loads them in one round trip of their own, without blocking a
-  thread, when you decide to. It goes through the ambient runtime, not the stack that loaded the
-  parent; in a process with more than one manager, use `data.LoadChildCollectionAsync(collection, ct)`.
+  thread, when you decide to. It reads through the manager or context that loaded the parent, from
+  the parent's database; a parent loaded through neither cannot load it this way and throws, and
+  `data.LoadChildCollectionAsync(collection, ct)` loads it through that manager instead.
 - Reading the collection loads them in one round trip of their own, synchronously, on the thread
   that reads it. A property cannot be awaited, so the implicit read cannot be asynchronous.
 

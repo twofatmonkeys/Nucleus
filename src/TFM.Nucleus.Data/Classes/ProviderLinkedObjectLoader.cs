@@ -71,6 +71,12 @@ namespace TFM.Nucleus.Data
             return rows[0];
         }
 
+        public void LoadChildCollection(INucleusChildCollection collection) =>
+            ChildCollectionLoader.Load(_provider, collection, this);
+
+        public Task LoadChildCollectionAsync(INucleusChildCollection collection, CancellationToken cancellationToken = default) =>
+            ChildCollectionLoader.LoadAsync(_provider, collection, this, cancellationToken);
+
         public void LoadLinkedCollection(INucleusLinkedCollection collection) =>
             LinkedCollectionLoader.Load(_provider, collection, this);
 

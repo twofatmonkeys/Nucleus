@@ -8,6 +8,12 @@ from the top until you reach a section you have already taken.
 - **`ColumnDataType.Binary` and `LargeBinary` work.** They failed the schema build. `Binary` is a
   bounded binary column (`varbinary(8000)` on SQL Server unless a length is given) and
   `LargeBinary` an unlimited one. Both are for a `byte[]` property only.
+- **A child collection loads through the stack that loaded its parent.** `LoadAsync()` on an
+  excluded or lazy collection, and a lazy collection's first read, use the manager or context that
+  loaded the parent, never the ambient runtime. A collection whose parent was loaded through
+  neither now throws `InvalidOperationException` instead of using the ambient runtime; load it with
+  `IObjectDataManager.LoadChildCollectionAsync`. `ILinkedObjectLoader` has two new members with
+  default bodies that throw `NotSupportedException`.
 - **`EnableAuditLogging` is described as it works:** it routes the change summaries, per entity
   category or under the manager's, and never silenced them. No behaviour changed.
 

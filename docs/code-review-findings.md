@@ -18,10 +18,6 @@ Each that changes what a consumer writes is in the guide's known limits.
   and under the manager's category at Information when off; it never silenced them, and the object
   log is `EnableObjectLog`. The XML on both options, `ObjectDataManager.AuditLoggerFor`'s comment
   (which said null when off) and the getting-started options table now say so.
-- **A child collection's `LoadAsync()` goes through the ambient runtime**
-  (`NucleusRuntime.Current.LoadChildCollectionAsync`), while its implicit lazy read and a linked
-  collection's load go through the stack that loaded the parent. In a process with more than one
-  manager it can read from the wrong database.
 - **A test stack's manager is built bare** (`NucleusTestDatabase` builds it with no logger, the
   default options and no object log sink), so a store's tests cannot set `LazyLinkReads = Throw`
   through the stack, and the manager's warnings never reach `NucleusTestStack.Log`. Documented in
@@ -567,6 +563,21 @@ What the failure contract below ("A database failure was a bare Exception") does
   `StatementTimeoutSeconds` and `SchemaCommandTimeoutSeconds`.
 
 ## Fixed
+
+### A child collection's `LoadAsync()` went through the ambient runtime (December 2026)
+
+Found by the final documentation review: `NucleusChildCollection.LoadAsync` called
+`NucleusRuntime.Current`, and a lazy collection marked without a loader fell back to it, while a
+linked collection and a lazy collection's ordinary read went through the stack that loaded the
+parent. In a process with more than one manager it could read from the wrong database.
+`ILinkedObjectLoader` now carries `LoadChildCollection` and `LoadChildCollectionAsync` (the
+manager's existing members implement them; `ProviderLinkedObjectLoader` and `LinkLoadBatch` too),
+`ChildGraphBinder` binds the loader to every loaded object with child collections, and the
+collection loads through its parent's loader, or throws when the parent was not loaded through a
+manager or context. `IObjectDataManager.LoadChildCollectionAsync` still loads any collection.
+Cover: `ChildCollectionStackTests`, and
+`ChildModelIntegrationTests.AnExcludedCollection_LoadsThroughTheManagerThatLoadedItsParent` on
+every provider, whose stacks publish no ambient runtime.
 
 ### `ColumnDataType.Binary` and `LargeBinary` failed the schema build (December 2026)
 

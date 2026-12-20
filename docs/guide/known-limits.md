@@ -123,9 +123,6 @@ limits by design, described here.
 - **A row of a load keeps the load's other rows in memory** until a reference is first read on it,
   and then until every reference of its type has been read: the rows share what reads their
   references together. Keeping one row of a large load that never reads a reference keeps them all.
-- **A child collection's `LoadAsync()` goes through the ambient runtime**, not the stack that loaded
-  the parent, as its implicit read and a linked collection's do. In a process with more than one
-  manager, load it with the manager's `LoadChildCollectionAsync(collection, token)`.
 - **On SQL Server, reads wait behind saves.** Under the default locking read committed, a load
   whose condition has no index scans its table and waits for any row a concurrent save holds,
   until that save commits. It no longer deadlocks, but it waits. Index the columns you filter by,

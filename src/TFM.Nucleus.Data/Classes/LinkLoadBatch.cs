@@ -195,6 +195,11 @@ namespace TFM.Nucleus.Data
 
         public void LoadLinkedCollection(INucleusLinkedCollection collection) => _inner.LoadLinkedCollection(collection);
 
+        public void LoadChildCollection(INucleusChildCollection collection) => _inner.LoadChildCollection(collection);
+
+        public Task LoadChildCollectionAsync(INucleusChildCollection collection, CancellationToken cancellationToken = default) =>
+            _inner.LoadChildCollectionAsync(collection, cancellationToken);
+
         public Task LoadLinkedCollectionAsync(INucleusLinkedCollection collection, CancellationToken cancellationToken = default) =>
             _inner.LoadLinkedCollectionAsync(collection, cancellationToken);
 
