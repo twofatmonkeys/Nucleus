@@ -16,6 +16,8 @@ from the top until you reach a section you have already taken.
   the object's own name is kept. It used to fail the whole name, which fell back to the type and
   ID. A `ToString()` that throws on the empty reference (`Sanctuary!.Name`) still falls back. The
   warning, once per type, still names the reference and `GetLinkedID`.
+- **NUC001 is worded without an article** ("keeps a reference to Owner as a raw Guid"), so a type
+  name that starts with a vowel no longer reads "a Owner". What it reports is unchanged.
 
 ## Follow-ups from the documentation review
 
