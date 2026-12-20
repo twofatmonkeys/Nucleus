@@ -48,6 +48,15 @@ namespace TFM.Nucleus.Data.Providers
         /// <summary>The provider's logger, which its contexts report through.</summary>
         internal ILogger? Logger => _logger;
 
+        private LinkReadGuard? _linkReads;
+
+        /// <summary>
+        /// What a reference read lazily on the rows of a load does, for the contexts this provider
+        /// hands out itself: warn, as <see cref="NucleusOptions.LazyLinkReads"/> does by default. A
+        /// context a manager hands out follows the manager's options instead.
+        /// </summary>
+        internal LinkReadGuard LinkReads => _linkReads ??= new LinkReadGuard(LazyLinkReadPolicy.Warn, _logger);
+
         public NucleusOptions NucleusOptions => _nucleusOptions.CurrentValue;
 
         /// <summary>Writes this provider's queries in its dialect.</summary>

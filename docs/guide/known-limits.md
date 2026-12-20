@@ -101,7 +101,7 @@ finding in [`docs/code-review-findings.md`](../code-review-findings.md), which h
   where `"Banana"` sorts before `"apple"`. NULL sorts below every value on every engine. Where
   the same order matters on several engines, order by a column that holds a normalised form.
 - **A deferred read runs outside the caller's transaction.** The first read of a lazy collection,
-  a linked collection or a `[LinkedObject]`, and a collection's `LoadAsync()`, run on a context of
+  a linked collection or a `[LinkedObject]`, a collection's `LoadAsync()` and `LoadLinkAsync`, run on a context of
   their own, even for an object a transactional context loaded. They do not see rows the caller's
   transaction has written and not committed, and each takes a connection of its own within
   `MaxConnectionPoolSize` while the caller holds one. On SQL Server without
@@ -109,11 +109,10 @@ finding in [`docs/code-review-findings.md`](../code-review-findings.md), which h
   transaction, which cannot commit while the thread waits, so the read fails with a `Timeout` after
   `StatementTimeoutSeconds`. Read the collection before writing to it in the transaction, or after
   the commit.
-- **A `[LinkedObject]` has no asynchronous load.** Its first read is synchronous, and unlike a
-  collection there is no `LoadAsync()` for it. Use `Include` where that matters. Rows that read the
-  same reference this way each load their own instance, unless the referenced type is `[Cacheable]`
-  and the rows were loaded through the manager, which answers from the cache; included references
-  share one.
+- **A `[LinkedObject]` read through its property is synchronous.** A property cannot be awaited, so
+  its first read blocks the thread for the round trip. On the asynchronous path, `Include` it in the
+  load or read it with `LoadLinkAsync`. On a load of several rows the first read is one query for
+  every row of the load, but a stream's rows each read their own.
 - **On SQL Server, reads wait behind saves.** Under the default locking read committed, a load
   whose condition has no index scans its table and waits for any row a concurrent save holds,
   until that save commits. It no longer deadlocks, but it waits. Index the columns you filter by,

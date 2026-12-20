@@ -16,7 +16,7 @@ recorded here so that page's list and this one agree.
 - **A child context shares its root's connection.** A tree is one transaction on one connection,
   so its contexts cannot run commands concurrently.
 - **A deferred read runs outside the caller's transaction.** The first read of a lazy collection,
-  a linked collection or a linked object, and `LoadAsync()`, run on a context of their own
+  a linked collection or a linked object, `LoadAsync()` and `LoadLinkAsync`, run on a context of their own
   (`KeyedRowLoader`), bound to the provider and not to the context that loaded the object, because
   that context may be gone by then. They do not see the caller's uncommitted rows and take a
   connection of their own. On SQL Server without READ_COMMITTED_SNAPSHOT, a read of rows the
@@ -364,15 +364,6 @@ rewritten (see "Saving a parent rewrote every loaded child" under Fixed).
   a root, because a parent's cascade deletes children without loading them. Cover:
   `LinkedCollectionTests` and `LinkedCollectionIntegrationTests` on every provider.
 
-### A linked object's first read is synchronous (November 2026)
-
-The first read of a `[LinkedObject]` is synchronous, on a connection of its own, and there is no
-asynchronous form for a reference. A lazy or linked collection's first read is synchronous too,
-but it has `LoadAsync()`, so for a collection that is the caller's choice. Rows
-that read the same reference without `Include` each load their own instance, unless the type is
-`[Cacheable]` and the manager loaded the rows, which answers from the cache. Listed in the guide's
-known limits. Found with the linked object read (see Fixed).
-
 ### On SQL Server, reads wait behind saves (November 2026)
 
 Readers still wait (not deadlock) behind saves, because locking read committed scans an
@@ -549,6 +540,41 @@ What the failure contract below ("A database failure was a bare Exception") does
   `StatementTimeoutSeconds` and `SchemaCommandTimeoutSeconds`.
 
 ## Fixed
+
+### A reference read without Include was a query a row, silent, synchronous and unshared (December 2026)
+
+Found by a consumer trial: a page that read a `[LinkedObject]` on every row without `Include` sent
+548 commands a visit instead of 180, 512 of them single-row reads of 70 distinct memberships, took
+1,261 ms instead of 803 ms and allocated 158 MB, and nothing said so. Rows that held the same ID
+each loaded an instance of their own. There was no asynchronous read, so in a web host each read
+blocked a pool thread for its round trip, and no way to read the ID a reference held without
+loading the entity, which is why consumers kept a raw `Guid` beside a reference or in place of one.
+
+The loader a stack binds to what it loads was one per stack (the manager, or a context's provider
+loader), so a read could not tell which rows came from the same load. `ChildGraphBinder.BuildCollection`,
+which every manager and context load goes through, and `KeyedRowLoader.Complete`, for rows read
+later, now bind a load's rows to a `LinkLoadBatch` over them when they can hold a reference (asked
+of the schema first, so other loads allocate nothing). The first read of a reference on any row
+walks the load once (rows, loaded children and members, included entities), reads the property for
+every row of the type that holds it unread in one `ILinkedObjectLoader.LoadLinkedObjects` call (the
+manager's is one load by `ids.Contains(x.ID)`, or the cache for a `[Cacheable]` type), keeps what
+it found by ID, and lets each row take its entity on its own read, so rows share an instance and
+the batch never takes another row's lock. A row not found reads as null once and is looked for on
+its own after. The rows are let go once their type has had every reference read.
+
+The first version cost every lazy collection's first read about 560 to 680 bytes (read suites,
+"lazy first read x20" up 1.7% to 2.7% and "children by parent x20" up 1.4% to 1.9% on every
+engine), because children read into their parent counted as holding a parent to read, and a batch
+made its lock, its map and a copy of the rows up front. A batch is now made only for rows that can
+hold a reference to read (`LinkLoadBatch.ReachesReferences`, cached per type; a child read into
+its parent holds the parent itself), keeps the rows as given and makes the rest on its first read:
+both scenarios are back to their baselines (-0.1% and +0.1%, the batch object itself on a load of
+standalone children, whose parent reads it serves), and every other scenario is within 0.3%.
+`NucleusOptions.LazyLinkReads` (`Warn` by default) reports the read through `LinkReadGuard`.
+`CoreObject.GetLinkedID` reads the held ID, and `LoadLinkAsync` loads on the asynchronous path, on
+one object or over a list. Cover: `LinkedObjectBatchTests`, `LinkedObjectBatchIntegrationTests` on
+every provider, and `SqlServer\LinkedObjectBatchRoundTripTests`, which counts one command for the
+reference however many rows read it.
 
 ### A [TableIndex] that led with a column did not count as indexing it (December 2026)
 

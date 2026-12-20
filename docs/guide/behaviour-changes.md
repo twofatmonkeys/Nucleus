@@ -3,6 +3,29 @@
 What changed in behaviour, newest first, one section per piece of work. When upgrading, read down
 from the top until you reach a section you have already taken.
 
+## References read without Include
+
+- **The rows of one load read a reference together.** The first read of a `[LinkedObject]` the
+  load did not include, on any row of a load of several rows, loads it for every row of the load
+  that holds one, in one query, and rows that hold the same ID now share one instance, as an
+  included reference does. It used to be one query a row, each with an instance of its own. A
+  child's `Parent`, read on children loaded on their own, is read the same way. A stream's rows
+  still read their own.
+- **`NucleusOptions.LazyLinkReads`**, new, defaults to `Warn`: such a read now logs a warning once
+  per type and property, naming the `Include` to add. `Allow` silences it; `Throw` refuses the read
+  with the new `LinkNotIncludedException`, for a test host. A `[Cacheable]` type, a child's
+  `Parent`, a load of one row and `LoadLinkAsync` are never reported.
+- **`GetLinkedID`**, new, on `CoreObject` and as an extension taking the property
+  (`resident.GetLinkedID(r => r.Keeper)`), reads the ID a reference holds without loading it.
+- **`LoadLinkAsync`**, new, loads a reference on the asynchronous path, on one object or over a
+  list in one query, and keeps it on the object.
+- **`ILinkedObjectLoader`** has four new members (one entity for a holder and property, its async
+  form, and several entities by ID, and its async form), each with a default body that forwards to
+  `LoadLinkedObject(Type, Guid)`, so another implementation still compiles.
+- **What to change:** nothing, but read the warnings. Each names a listing that reads a reference
+  it does not include: add the `Include`. Code that read `Keeper` only for its ID, or kept a raw
+  `Guid` beside the reference to avoid the read, can use `GetLinkedID`.
+
 ## A leading [TableIndex] key counts as an index
 
 - **A column a `[TableIndex]` leads with is indexed by it.** A foreign key column (a

@@ -131,6 +131,9 @@ namespace TFM.Nucleus.IntegrationTests.SqlServer
     public sealed class SqlServerNestedIncludeIntegrationTests(SqlServerFixture fixture) : NestedIncludeIntegrationTests(fixture);
 
     [Collection(SqlServerCollection.Name)]
+    public sealed class SqlServerLinkedObjectBatchIntegrationTests(SqlServerFixture fixture) : LinkedObjectBatchIntegrationTests(fixture);
+
+    [Collection(SqlServerCollection.Name)]
     public sealed class SqlServerLoadHookIntegrationTests(SqlServerFixture fixture) : LoadHookIntegrationTests(fixture);
 
     [Collection(SqlServerCollection.Name)]

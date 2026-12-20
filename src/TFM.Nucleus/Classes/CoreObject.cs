@@ -474,15 +474,96 @@ namespace TFM.Nucleus
             {
                 if (_properties.TryGetValue(link.Name, out var held) && held is ICoreObject resolved)
                     return resolved;
-                var loader = _linkedObjectLoader
-                    ?? NucleusRuntime.Current as ILinkedObjectLoader
-                    ?? throw new InvalidOperationException(
-                        $"{GetType().Name}.{link.Name} holds the ID of a {link.Type.Name}, and nothing is available to load it: " +
-                        "the object was not loaded by Nucleus and the ambient runtime cannot load linked objects.");
-                var entity = loader.LoadLinkedObject(link.Type, id);
+                var entity = LinkLoaderFor(link).LoadLinkedObject(this, link, id);
                 if (entity is not null)
                     _properties[link.Name] = entity;
                 return entity;
+            }
+        }
+
+        /// <summary>
+        /// What a link of this object is read through: the stack that loaded it, or else the
+        /// ambient runtime. Throws when there is neither.
+        /// </summary>
+        internal ILinkedObjectLoader LinkLoaderFor(IPropertySchema link) =>
+            _linkedObjectLoader
+            ?? NucleusRuntime.Current as ILinkedObjectLoader
+            ?? throw new InvalidOperationException(
+                $"{GetType().Name}.{link.Name} holds the ID of a {link.Type.Name}, and nothing is available to load it: " +
+                "the object was not loaded by Nucleus and the ambient runtime cannot load linked objects.");
+
+        /// <summary>
+        /// The ID the <c>[LinkedObject]</c> <paramref name="property"/>, or a child's
+        /// <c>[ParentObject]</c>, holds, read as it is held: the ID of the entity it holds, the ID
+        /// a load stored for it, or null. Never loads the entity, so it is what <c>ToString()</c>,
+        /// <c>Validate()</c> and code that matches or maps rows by the reference read, on a row
+        /// whether or not the load included it. A change not yet saved is read as the property is.
+        /// </summary>
+        /// <exception cref="ArgumentException">The property is not a <c>[LinkedObject]</c> or a child's parent.</exception>
+        public Guid? GetLinkedID(string property)
+        {
+            var link = LinkProperty(property);
+            return GetRawCurrentValue(link.Name) switch
+            {
+                Guid id => id == Guid.Empty ? null : id,
+                ICoreObject entity => entity.ID,
+                _ => null,
+            };
+        }
+
+        /// <summary>The schema of the <c>[LinkedObject]</c> or <c>[ParentObject]</c> named <paramref name="property"/>.</summary>
+        internal IPropertySchema LinkProperty(string property)
+        {
+            ArgumentNullException.ThrowIfNull(property);
+            return ObjectSchema.TryGetProperty(property) is { } link && (link.IsLinkedObject || link.IsParentObject)
+                ? link
+                : throw new ArgumentException($"{GetType().Name}.{property} is not a [LinkedObject] or a child's parent.", nameof(property));
+        }
+
+        /// <summary>The ID a link holds and has not loaded: null once it holds an entity, or nothing.</summary>
+        internal Guid? HeldUnloadedLinkID(IPropertySchema link) =>
+            GetRawCurrentValue(link.Name) is Guid id && id != Guid.Empty ? id : null;
+
+        /// <summary>
+        /// Loads the entity <paramref name="link"/> holds the ID of, on the asynchronous path, and
+        /// keeps it as the stored value, as the property's first read does. A link already loaded,
+        /// or changed and not saved, answers with what it holds and reads nothing. The object is
+        /// not locked while the read runs; a read that finishes second keeps the entity the first
+        /// one stored, so every reader of the property sees one instance.
+        /// </summary>
+        internal async Task<ICoreObject?> LoadLinkAsync(IPropertySchema link, CancellationToken cancellationToken)
+        {
+            Guid id;
+            ILinkedObjectLoader loader;
+            lock (_properties)
+            {
+                var held = GetRawCurrentValue(link.Name);
+                if (held is not Guid stored)
+                    return held as ICoreObject;
+                if (stored == Guid.Empty)
+                    return null;
+                id = stored;
+                loader = LinkLoaderFor(link);
+            }
+            var entity = await loader.LoadLinkedObjectAsync(this, link, id, cancellationToken).ConfigureAwait(false);
+            return entity is null ? null : OfferLinkedObject(link, id, entity);
+        }
+
+        /// <summary>
+        /// Keeps <paramref name="entity"/> as the stored value of <paramref name="link"/> when the
+        /// link still holds <paramref name="id"/> unloaded, and returns what the link holds after.
+        /// </summary>
+        internal ICoreObject? OfferLinkedObject(IPropertySchema link, Guid id, ICoreObject entity)
+        {
+            lock (_properties)
+            {
+                var held = GetRawCurrentValue(link.Name);
+                if (held is Guid stored && stored == id && _properties.TryGetValue(link.Name, out var raw) && raw is Guid)
+                {
+                    _properties[link.Name] = entity;
+                    return entity;
+                }
+                return held as ICoreObject;
             }
         }
 
