@@ -35,6 +35,8 @@ namespace TFM.Nucleus.Data.PostgreSQL
 
         public bool ColumnMatches(ColumnSchema column, CatalogColumn existing) => PostgresTypes.Matches(column, existing);
 
+        public bool? HoldsText(CatalogColumn existing) => existing.TypeName is "character varying" or "character" or "text";
+
         public ISchemaExtras? Extras { get; } = extras;
 
         private string TableName(string tableName) => Table(Schema, tableName);

@@ -65,6 +65,21 @@ namespace PortlyPrimate
     public enum OrderStatus { Placed, Ripening, Delivered, Eaten }
     #endregion
 
+    #region entity-enum-as-text
+    public enum PaymentMethod { Bank, Card, Cash }
+
+    [Deletable]
+    public class GiftShopSale : CoreObject<GiftShopSale>
+    {
+        // Stored as 'Bank', 'Card' or 'Cash', as the till that shares the table writes it.
+        [DatabaseColumn(EnumAsText = true)]
+        public PaymentMethod Method { get => GetValue<PaymentMethod>(); set => SetValue(value); }
+
+        [DatabaseColumn]
+        public decimal Amount { get => GetValue<decimal>(); set => SetValue(value); }
+    }
+    #endregion
+
     #region entity-keeper
     [Deletable]
     public class Keeper : CoreObject<Keeper>

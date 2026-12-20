@@ -30,5 +30,11 @@ namespace TFM.Nucleus.Data
         public int? DecimalPlaces { get; }
         public ServerFunctionKind SetValueOverride { get; }
         public bool ReturnOutputToProperty { get; }
+
+        /// <summary>
+        /// An enum property is stored as its member's name, in a text column, rather than as its
+        /// number. See <see cref="DatabaseColumnAttribute.EnumAsText"/>.
+        /// </summary>
+        public bool EnumAsText => false;
     }
 }

@@ -51,6 +51,16 @@ namespace TFM.Nucleus.IntegrationTests.Postgres
     public sealed class PostgresEnumWhereIntegrationTests(PostgresFixture fixture) : EnumWhereIntegrationTests(fixture);
 
     [Collection(PostgresCollection.Name)]
+    public sealed class PostgresEnumAsTextIntegrationTests(PostgresFixture fixture) : EnumAsTextIntegrationTests(fixture)
+    {
+        protected override string ReplaceWithNumberColumnSql(string table, string column) =>
+            $"ALTER TABLE \"{table}\" DROP COLUMN \"{column}\", ADD COLUMN \"{column}\" integer NULL";
+
+        protected override string DropColumnSql(string table, string column) =>
+            $"ALTER TABLE \"{table}\" DROP COLUMN \"{column}\"";
+    }
+
+    [Collection(PostgresCollection.Name)]
     public sealed class PostgresRowQueryIntegrationTests(PostgresFixture fixture) : RowQueryIntegrationTests(fixture);
 
     [Collection(PostgresCollection.Name)]

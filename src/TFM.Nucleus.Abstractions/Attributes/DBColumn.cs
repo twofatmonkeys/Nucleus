@@ -26,6 +26,7 @@ namespace TFM.Nucleus.Data
         int? IDatabaseColumnAttribute.DecimalPlaces => DecimalPlaces;
         ServerFunctionKind IDatabaseColumnAttribute.SetValueOverride => SetValueOverride;
         bool IDatabaseColumnAttribute.ReturnOutputToProperty => ReturnOutputToProperty;
+        bool IDatabaseColumnAttribute.EnumAsText => EnumAsText;
         #endregion
 
         public int? DataLength = null;
@@ -55,6 +56,18 @@ namespace TFM.Nucleus.Data
         public int Scale { get => DecimalPlaces ?? 0; set => DecimalPlaces = value; }
 
         public ServerFunctionKind SetValueOverride = ServerFunctionKind.None;
+
+        /// <summary>
+        /// On an enum property: store the member's name, in a text column, rather than its number.
+        /// For a column that already holds names (<c>'Bank'</c>, <c>'Card'</c>), or one other
+        /// applications read. A stored name is read back ignoring case, and a name no member has
+        /// fails the read. The column is 50 characters, or as many as the longest name needs in
+        /// steps of 50, unless <see cref="DataLength"/> says otherwise. A query compares names, so
+        /// <c>==</c>, <c>!=</c> and <c>Contains</c> work and an order comparison (<c>&lt;</c>,
+        /// <c>&gt;</c>) is refused; an <c>OrderBy</c> orders by name. Not for a <c>[Flags]</c> enum.
+        /// Changing an existing column between a number and a name is refused by the schema update.
+        /// </summary>
+        public bool EnumAsText = false;
         public bool ReturnOutputToProperty = false;
         //public bool ForceTimestamp = false;
         public DatabaseColumnAttribute([CallerMemberName] string? columnName = null) : 

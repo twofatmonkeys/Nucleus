@@ -541,6 +541,34 @@ What the failure contract below ("A database failure was a bare Exception") does
 
 ## Fixed
 
+### An enum could only be stored as its number (December 2026)
+
+Found by a consumer trial: a data layer whose tables store kinds as text (`'Bank'`, `'Card'`),
+shared with other applications, could not use an enum property on them, and moving one to an enum
+meant a new integer column filled by hand. `ColumnSchema` mapped every enum to an integer column,
+and the bind, the query parser and every engine's binding took an enum to be its number.
+
+`[DatabaseColumn(EnumAsText = true)]` stores the member's name. The rule is in one place,
+`EnumText` (Abstractions): a value is written as its declared name, and a stored name is read
+ignoring case and spaces, while a number or an unknown name fails the read rather than becoming
+whatever member it happens to match. `ColumnSchema` makes the column text (50 characters, or the
+longest name in steps of 50) with `string` as its CLR type, so every write path, the bulk engines
+included, writes the name from `GetClrValue`. The parser binds a term by its column
+(`ColumnSchema.ToStoredValue`), because the compiler leaves `x.Kind == Kind.Card` as a number:
+equality and lists compare names, and an order comparison is refused because names do not order as
+values. `CoreObject.CoerceBoundValue` parses a name only on a type that has such a column
+(`IObjectSchema.HasEnumsStoredAsText`), so other string columns pay one flag test. A rebuild that
+would cast a column between a number and a name is refused before it runs
+(`ISchemaDialect.HoldsText`, `TableSchema.EnumStorageChanged`). Cover: `EnumAsTextTests`, and
+`EnumAsTextIntegrationTests` on every provider, including a 900-row batch and the refused change.
+
+The first version looked up each query term's column and kept an enum type and two flags on every
+`ColumnSchema`: "parse predicate x200" rose 0.9% and "delete removed build 50" 0.3% (8 bytes a
+column on every table schema built). The parser now asks the type first
+(`HasEnumsStoredAsText`), `ColumnSchema.EnumType` and `EnumAsText` are read from the declaration
+when asked, and the storage mark is one field per table: both are back at their baselines (0.0%,
+and 16 bytes a run, the table's one field), and every read suite is unchanged.
+
 ### The modelling rules did not reach the code that uses Nucleus (December 2026)
 
 Found by a consumer trial. The rules for consumers (include every reference a listing reads, never

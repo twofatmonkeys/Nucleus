@@ -521,10 +521,10 @@ namespace TFM.Nucleus.Data
         {
             var (column, valueExpression, columnOnRight) = ColumnAndValue(expression.Left, expression.Right);
             var memberName = GetMemberName(column);
-            var value = GetExpressionValue(valueExpression);
-
             // 3 < x.Quantity is x.Quantity > 3: the term is always written column first.
-            return new Parameter(memberName, value, columnOnRight ? Mirror(op) : op);
+            var written = columnOnRight ? Mirror(op) : op;
+            var value = StoredValue(column, GetExpressionValue(valueExpression), written);
+            return new Parameter(memberName, value, written);
         }
 
         /// <summary>The operator that keeps a comparison's meaning when its two sides swap.</summary>
@@ -568,7 +568,7 @@ namespace TFM.Nucleus.Data
             {
                 // Instance collection.Contains(member) -> IN clause
                 var memberName = GetMemberName(expression.Arguments[0]);
-                var listValue = GetExpressionValue(expression.Object);
+                var listValue = StoredValue(expression.Arguments[0], GetExpressionValue(expression.Object), Operator.In);
                 return BuildCollectionParameter(memberName, listValue);
             }
             else
@@ -577,8 +577,8 @@ namespace TFM.Nucleus.Data
                 // From C# 13 an array receiver binds to MemoryExtensions.Contains instead, whose
                 // first argument is an implicit conversion to ReadOnlySpan<T>; unwrap it so both
                 // spellings translate to the same IN clause.
-                var listValue = GetExpressionValue(UnwrapSpanConversion(expression.Arguments[0]));
                 var memberName = GetMemberName(expression.Arguments[1]);
+                var listValue = StoredValue(expression.Arguments[1], GetExpressionValue(UnwrapSpanConversion(expression.Arguments[0])), Operator.In);
                 return BuildCollectionParameter(memberName, listValue);
             }
         }
@@ -652,8 +652,8 @@ namespace TFM.Nucleus.Data
             {
                 // Instance method call: obj.Equals(value)
                 var memberName = GetMemberName(expression.Object);
-                var value = GetExpressionValue(expression.Arguments[0]);
                 var op = negate ? Operator.NotEquals : Operator.Equals;
+                var value = StoredValue(expression.Object, GetExpressionValue(expression.Arguments[0]), op);
                 return new Parameter(memberName, value, op);
             }
             else
@@ -679,7 +679,7 @@ namespace TFM.Nucleus.Data
 
                     var (column, valueExpression, _) = ColumnAndValue(expression.Arguments[0], expression.Arguments[1]);
                     var memberName = GetMemberName(column);
-                    var value = GetExpressionValue(valueExpression);
+                    var value = StoredValue(column, GetExpressionValue(valueExpression), Operator.Equals);
 
                     // Determine operator based on case sensitivity and negation
                     Operator op;
@@ -831,6 +831,31 @@ namespace TFM.Nucleus.Data
                 ?? member.Member.GetCustomAttribute<DatabaseColumnAttribute>(inherit: true);
             return attr?.FullTextSearch == true;
         }
+
+        /// <summary>
+        /// A term's value as its column stores it (<see cref="Schema.ColumnSchema.ToStoredValue"/>): an
+        /// enum stored as its name is compared by name, so the number the compiler leaves in
+        /// <c>x.Kind == Kind.Bank</c> becomes "Bank". Names do not order as the values do, so an
+        /// order comparison on such a column is refused rather than written.
+        /// </summary>
+        private object? StoredValue(Expression member, object? value, Operator op)
+        {
+            // Asked of the type first, so a query of a type with no such column looks nothing up.
+            if (value is null || _query.DataTableSchema?.ObjectSchema.HasEnumsStoredAsText != true
+                || StoredColumn(member) is not { EnumAsText: true } column)
+                return value;
+            if (op is Operator.GreaterThan or Operator.LessThan or Operator.GreaterThanOrEqualTo or Operator.LessThanOrEqualTo)
+                throw new NotSupportedException(
+                    $"{column.PropertyName} is stored as its member's name (EnumAsText), so an order comparison would compare names, not values. " +
+                    "Compare it with == or !=, or with a list of members (Contains).");
+            return column.ToStoredValue(value);
+        }
+
+        /// <summary>The column a member maps to in the query's table, found as <see cref="GetMemberName"/> finds it; null without a table.</summary>
+        private Schema.ColumnSchema? StoredColumn(Expression expression) =>
+            (ColumnMember(expression) ?? StripConversions(expression) as MemberExpression) is { } member
+                ? _query.DataTableSchema?.FindByPropertyName(member.Member.Name) as Schema.ColumnSchema
+                : null;
 
         private object? GetExpressionValue(Expression expression)
         {

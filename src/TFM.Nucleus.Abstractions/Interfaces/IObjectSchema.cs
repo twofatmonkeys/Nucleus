@@ -26,6 +26,9 @@ namespace TFM.Nucleus
         public IPropertySchema? ParentObjectProperty { get; }
         public bool HasLinkedObjects { get; }
         public bool HasNucleusChildCollections { get; }
+
+        /// <summary>True when the type has an enum property stored as its name (<c>EnumAsText</c>), so a loaded text value may be an enum's.</summary>
+        public bool HasEnumsStoredAsText => false;
         public bool SuppressLogging { get; }
 
         /// <summary>

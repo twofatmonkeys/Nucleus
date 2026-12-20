@@ -48,6 +48,7 @@ Everything else is set by name:
 | `IndexDescending` | `false` | Sorts that index descending. |
 | `FullTextSearch` | `false` | Includes the column in the table's full-text index, which `string.Contains` on the column searches. |
 | `ExternalStorage` | `false` | Stores a `byte[]` column outside the row where the provider supports it (SQL Server FILESTREAM). |
+| `EnumAsText` | `false` | On an enum property: stores the member's name, in a text column, instead of its number. See [Enums stored as their names](#enums-stored-as-their-names). |
 | `SetValueOverride` | `None` | A `ServerFunctionKind`. Has the server compute the value on every insert and update, for example `ServerFunctionKind.CurrentDateTimeOffset` for a server timestamp; `CurrentDateTime`, `UtcNow` and `NewGuid` are the others. A value the client set for the property is not sent. |
 | `ReturnOutputToProperty` | `false` | Reads the value the server stored back into the property, in the same statement as the write (`OUTPUT` on SQL Server, `RETURNING` on PostgreSQL and SQLite), on every write path including the bulk engine. The property takes it once the save commits (through a caller's context, as its save runs), so a save that fails leaves the object's own value in place for the next one. A write that reads back runs as a reader rather than a non-query, which costs batched and bulk saves measurably (see `Timestamp` above). On SQL Server a table with an enabled trigger refuses `OUTPUT` (error 334), and the write fails with a message saying so. |
 
@@ -79,6 +80,7 @@ Each property maps to a column type by its CLR type, or by `ColumnDataType` when
 | `string` | `varchar(255)`, or the given length; `-1` is `varchar(max)` | `varchar(255)`, or the given length; `-1` is `text` | `VARCHAR(255)`, or the given length (not enforced); `-1` is `TEXT` |
 | `string` with `ColumnDataType.Unicode` | `nvarchar(510)`, or the given length | `varchar(510)`, or the given length | `VARCHAR(510)`, or the given length |
 | `int`, any enum (stored as its integer) | `int` | `integer` | `INTEGER` |
+| an enum with `EnumAsText` (stored as its name) | `varchar(50)`, or the given length | `varchar(50)`, the same way | `VARCHAR(50)`, the same way |
 | `long` | `bigint` | `bigint` | `BIGINT` |
 | `double` | `float` | `double precision` | `REAL` |
 | `bool` | `bit` | `boolean` | `BOOLEAN` (0 or 1) |
@@ -89,6 +91,42 @@ Each property maps to a column type by its CLR type, or by `ColumnDataType` when
 | `Guid`, or an entity stored by its `ID` | `uniqueidentifier` | `uuid` | `UUID` (lower-case text) |
 | `byte[]` | `varbinary(max)` | `bytea` | `BLOB` |
 | a type named `TFMJsonString` | `json` | `jsonb` | `JSON_TEXT` |
+
+### Enums stored as their names
+
+An enum is stored as its number unless the property says `EnumAsText`. Then its column holds the
+member's declared name, which is what a table shared with another application often already holds:
+
+<!-- sample: entity-enum-as-text -->
+```csharp
+public enum PaymentMethod { Bank, Card, Cash }
+
+[Deletable]
+public class GiftShopSale : CoreObject<GiftShopSale>
+{
+    // Stored as 'Bank', 'Card' or 'Cash', as the till that shares the table writes it.
+    [DatabaseColumn(EnumAsText = true)]
+    public PaymentMethod Method { get => GetValue<PaymentMethod>(); set => SetValue(value); }
+
+    [DatabaseColumn]
+    public decimal Amount { get => GetValue<decimal>(); set => SetValue(value); }
+}
+```
+
+- The column is text, 50 characters long, or as long as the longest name needs in steps of 50,
+  unless `DataLength` says otherwise. `ColumnDataType.Unicode` makes it Unicode text.
+- A stored name is read back ignoring case and surrounding spaces, so `'card'` written by another
+  application reads as `Card`. A name no member has, or a number, fails the read with an
+  `InvalidOperationException` naming the property and the members.
+- A query compares names: `s.Method == PaymentMethod.Card` sends `'Card'`, and `!=` and a list
+  (`methods.Contains(s.Method)`) work the same way. An order comparison (`<`, `>`) is refused,
+  because names do not order as the values do, and an `OrderBy` on the property orders by name.
+- Writing a value that is no member's (`(PaymentMethod)7`) fails the save.
+- It is refused on a property that is not an enum, and on a `[Flags]` enum, whose combined values
+  have no single name.
+- Moving an existing column between a number and a name is refused by the schema update, which
+  says so and leaves the table as it was, because a rebuild would copy `1` as `'1'`. Map the
+  property to a new column with `ColumnName`, copy the values across, and drop the old one.
 
 The vocabulary is named for what it means, not for one engine's feature. `ColumnDataType.Unicode`
 means the string holds Unicode text, and a provider whose strings are always Unicode treats it like

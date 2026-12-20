@@ -51,6 +51,16 @@ namespace TFM.Nucleus.IntegrationTests.SqlServer
     public sealed class SqlServerEnumWhereIntegrationTests(SqlServerFixture fixture) : EnumWhereIntegrationTests(fixture);
 
     [Collection(SqlServerCollection.Name)]
+    public sealed class SqlServerEnumAsTextIntegrationTests(SqlServerFixture fixture) : EnumAsTextIntegrationTests(fixture)
+    {
+        protected override string ReplaceWithNumberColumnSql(string table, string column) =>
+            $"ALTER TABLE [dbo].[{table}] DROP COLUMN [{column}]; ALTER TABLE [dbo].[{table}] ADD [{column}] int NULL";
+
+        protected override string DropColumnSql(string table, string column) =>
+            $"ALTER TABLE [dbo].[{table}] DROP COLUMN [{column}]";
+    }
+
+    [Collection(SqlServerCollection.Name)]
     public sealed class SqlServerRowQueryIntegrationTests(SqlServerFixture fixture) : RowQueryIntegrationTests(fixture);
 
     [Collection(SqlServerCollection.Name)]

@@ -3,6 +3,20 @@
 What changed in behaviour, newest first, one section per piece of work. When upgrading, read down
 from the top until you reach a section you have already taken.
 
+## Enums stored as their names
+
+- **`[DatabaseColumn(EnumAsText = true)]`**, new, stores an enum property as its member's name in a
+  text column, reads a name back ignoring case, and compares names in queries. See
+  [Enums stored as their names](entities.md#enums-stored-as-their-names).
+- **A schema update that would move an existing enum column between a number and a name is
+  refused**, with a message, and leaves the table as it was; it used to be possible only by hand.
+- **`IDatabaseColumnAttribute.EnumAsText`, `IObjectSchema.HasEnumsStoredAsText` and
+  `ISchemaDialect.HoldsText`** are new interface members with default bodies, so another
+  implementation still compiles. `ColumnSchema.EnumType` and `EnumAsText`, and the `EnumText`
+  helper, are new.
+- **What to change:** nothing. An enum property without `EnumAsText` is stored as its number, as
+  before.
+
 ## The modelling rules ship with the packages
 
 - **`TFM.Nucleus` carries an analyzer.** Every project that references it, and declares entities,

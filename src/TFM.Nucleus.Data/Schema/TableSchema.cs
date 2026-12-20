@@ -48,6 +48,12 @@ namespace TFM.Nucleus.Data.Schema
         /// </summary>
         internal bool RebuildForKeys { get; set; }
 
+        /// <summary>
+        /// An enum column whose stored form in the database (number or name) is not the one the
+        /// schema declares, or null. Set by the compare; the update refuses to rebuild the table over it.
+        /// </summary>
+        internal ColumnSchema? EnumStorageChanged { get; set; }
+
         /// <summary>The soft-delete system columns the last compare found missing from the table.</summary>
         internal List<string> MissingSoftDeleteColumns { get; } = [];
         public bool HasFullTextSearch => Columns.Any(c => c.FullTextSearch);

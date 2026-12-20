@@ -612,6 +612,12 @@ namespace TFM.Nucleus.Data.Schema
         {
             var tableName = Dialect.PhysicalName(table.TableName);
             var tempTableName = Dialect.PhysicalName($"{table.TableName}_{DateTime.Now:yyyyMMddHHmmss}");
+            if (table.ExistsInDatabase && table.EnumStorageChanged is { } changed)
+                throw new InvalidOperationException(
+                    $"{table.ObjectSchema.Name}.{changed.PropertyName} is an enum stored as its {(changed.EnumAsText ? "name" : "number")}, " +
+                    $"but column {changed.ColumnName} of {table.TableName} holds {(changed.EnumAsText ? "numbers" : "text")}. " +
+                    "Rebuilding the table would copy each value as it is, which cannot turn a number into a name or a name into a number. " +
+                    "Map the property to a new column (ColumnName), copy the values across, and drop the old column; the table is left as it was.");
             if (table.ExistsInDatabase)
             {
                 _logger?.LogInformation("Updating the Database Table schema for the '{objectName}' object to the latest version.", table.ObjectSchema.FullName);

@@ -30,6 +30,7 @@ namespace TFM.Nucleus.Data.Schema
                 table.MissingSoftDeleteColumns.Clear();
                 // Set by an update for a rebuild it has done; a compare starts from the catalog.
                 table.RebuildForKeys = false;
+                table.EnumStorageChanged = null;
                 if (!snapshot.Tables.Contains(physical, comparer))
                 {
                     table.ExistsInDatabase = false;
@@ -65,6 +66,11 @@ namespace TFM.Nucleus.Data.Schema
                     {
                         schemaColumn.ExistsInDatabase = true;
                         schemaColumn.SchemaMatched = dialect.ColumnMatches(schemaColumn, dbColumn);
+                        // An enum column that holds the other form (a number for a name, or a name
+                        // for a number) cannot be rebuilt: the copy would cast one into the other.
+                        if (!schemaColumn.SchemaMatched && schemaColumn.EnumType != null
+                            && dialect.HoldsText(dbColumn) is bool text && text != schemaColumn.EnumAsText)
+                            table.EnumStorageChanged ??= schemaColumn;
                         if (!schemaColumn.SchemaMatched)
                             logger?.LogWarning("Database Column schema is not current for column: {columnname} in table: {tablename}", schemaColumn.ColumnName, table.TableName);
                     }
