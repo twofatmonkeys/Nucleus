@@ -18,9 +18,6 @@ Each that changes what a consumer writes is in the guide's known limits.
   and under the manager's category at Information when off; it never silenced them, and the object
   log is `EnableObjectLog`. The XML on both options, `ObjectDataManager.AuditLoggerFor`'s comment
   (which said null when off) and the getting-started options table now say so.
-- **`ColumnDataType.Binary` and `LargeBinary` fail the schema build.** `ColumnSchema.IntentOf`
-  maps only `NotSpecified`, `Date`, `Integer` and `Unicode`; the other two throw "Unknown property
-  type". Either map them or mark them obsolete.
 - **A child collection's `LoadAsync()` goes through the ambient runtime**
   (`NucleusRuntime.Current.LoadChildCollectionAsync`), while its implicit lazy read and a linked
   collection's load go through the stack that loaded the parent. In a process with more than one
@@ -570,6 +567,17 @@ What the failure contract below ("A database failure was a bare Exception") does
   `StatementTimeoutSeconds` and `SchemaCommandTimeoutSeconds`.
 
 ## Fixed
+
+### `ColumnDataType.Binary` and `LargeBinary` failed the schema build (December 2026)
+
+Found by the final documentation review: `ColumnSchema.IntentOf` mapped only `NotSpecified`,
+`Date`, `Integer` and `Unicode`, so either value threw "Unknown property type". Both now map to the
+binary intent every provider already writes. `Binary` is bounded, `varbinary(8000)` unless a length
+is given (`ColumnSchema.DefaultBoundedBinaryLength`); `LargeBinary` is unlimited whatever length is
+given. Both are refused on a property that is not `byte[]`, and `ExternalStorage` is refused on a
+bounded `Binary`, because SQL Server keeps externally stored bytes in FILESTREAM, which needs
+`varbinary(max)`. PostgreSQL's `bytea` and SQLite's `BLOB` have no length. Cover:
+`BinaryColumnTests`, and `BinaryColumnIntegrationTests` on every provider.
 
 ### An enum could only be stored as its number (December 2026)
 

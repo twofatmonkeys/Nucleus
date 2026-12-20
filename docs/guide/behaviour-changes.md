@@ -3,6 +3,14 @@
 What changed in behaviour, newest first, one section per piece of work. When upgrading, read down
 from the top until you reach a section you have already taken.
 
+## Follow-ups from the documentation review
+
+- **`ColumnDataType.Binary` and `LargeBinary` work.** They failed the schema build. `Binary` is a
+  bounded binary column (`varbinary(8000)` on SQL Server unless a length is given) and
+  `LargeBinary` an unlimited one. Both are for a `byte[]` property only.
+- **`EnableAuditLogging` is described as it works:** it routes the change summaries, per entity
+  category or under the manager's, and never silenced them. No behaviour changed.
+
 ## Enums stored as their names
 
 - **`[DatabaseColumn(EnumAsText = true)]`**, new, stores an enum property as its member's name in a

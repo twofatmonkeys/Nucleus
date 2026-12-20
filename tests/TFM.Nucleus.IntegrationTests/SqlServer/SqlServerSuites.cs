@@ -51,6 +51,9 @@ namespace TFM.Nucleus.IntegrationTests.SqlServer
     public sealed class SqlServerEnumWhereIntegrationTests(SqlServerFixture fixture) : EnumWhereIntegrationTests(fixture);
 
     [Collection(SqlServerCollection.Name)]
+    public sealed class SqlServerBinaryColumnIntegrationTests(SqlServerFixture fixture) : BinaryColumnIntegrationTests(fixture);
+
+    [Collection(SqlServerCollection.Name)]
     public sealed class SqlServerEnumAsTextIntegrationTests(SqlServerFixture fixture) : EnumAsTextIntegrationTests(fixture)
     {
         protected override string ReplaceWithNumberColumnSql(string table, string column) =>

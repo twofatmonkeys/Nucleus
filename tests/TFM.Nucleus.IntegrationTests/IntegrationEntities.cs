@@ -256,6 +256,20 @@ namespace TFM.Nucleus.IntegrationTests
         public IntWidgetKind? OptionalKind { get => GetValue<IntWidgetKind?>(); set => SetValue(value); }
     }
 
+    /// <summary>A bounded and an unlimited binary column, declared by ColumnDataType.</summary>
+    [Deletable(DeleteBehavior.Hard)]
+    public class IntBinaryBlob : CoreObject<IntBinaryBlob>
+    {
+        [DatabaseColumn(Indexed = true)]
+        public string? Marker { get => GetValue<string>(); set => SetValue(value); }
+
+        [DatabaseColumn(ColumnDataType.Binary, 16)]
+        public byte[]? Fingerprint { get => GetValue<byte[]>(); set => SetValue(value); }
+
+        [DatabaseColumn(ColumnDataType.LargeBinary)]
+        public byte[]? Photo { get => GetValue<byte[]>(); set => SetValue(value); }
+    }
+
     public enum IntPaymentKind
     {
         Bank = 1,

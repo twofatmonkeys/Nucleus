@@ -38,7 +38,7 @@ Everything else is set by name:
 | Field | Default | Meaning |
 |---|---|---|
 | `ColumnName` | property name | Physical column name, used by every statement, index name and predicate. Set it as `[DatabaseColumn("code")]` or `[DatabaseColumn(ColumnName = "code")]`. See renaming below. |
-| `DataType` | `NotSpecified` | A `ColumnDataType`: `NotSpecified` infers the type from the CLR property type; `Unicode`, `Date` and `Integer` declare it. `Binary` and `LargeBinary` exist in the enum but fail the schema build: a `byte[]` property with `NotSpecified` is a binary column. |
+| `DataType` | `NotSpecified` | A `ColumnDataType`: `NotSpecified` infers the type from the CLR property type; `Unicode`, `Date`, `Integer`, `Binary` (bounded) and `LargeBinary` (unlimited) declare it. `Binary` and `LargeBinary` are for a `byte[]` property only. |
 | `DataLength` | inferred | Column length. `-1` maps to `max`. Nullable, so attribute syntax cannot set it by name; give it to the constructor: `[DatabaseColumn(ColumnDataType.Unicode, 200)]`. |
 | `DecimalPlaces` | none | Scale for decimal columns. Nullable, so attribute syntax cannot set it; use `Scale`. |
 | `Scale` | `5` | Sets `DecimalPlaces` from attribute syntax: `[DatabaseColumn(Scale = 6)]`. Precision is the data length (default 20) minus the scale. |
@@ -47,7 +47,7 @@ Everything else is set by name:
 | `Indexed` | `false` | Adds an index on the column. Neither this nor `Unique` is allowed on a `max` length or externally stored column. |
 | `IndexDescending` | `false` | Sorts that index descending. |
 | `FullTextSearch` | `false` | Includes the column in the table's full-text index, which `string.Contains` on the column searches. |
-| `ExternalStorage` | `false` | Stores a `byte[]` column outside the row where the provider supports it (SQL Server FILESTREAM). |
+| `ExternalStorage` | `false` | Stores a `byte[]` column outside the row where the provider supports it (SQL Server FILESTREAM). The column must be unlimited, so not a bounded `Binary`. |
 | `EnumAsText` | `false` | On an enum property: stores the member's name, in a text column, instead of its number. See [Enums stored as their names](#enums-stored-as-their-names). |
 | `SetValueOverride` | `None` | A `ServerFunctionKind`. Has the server compute the value on every insert and update, for example `ServerFunctionKind.CurrentDateTimeOffset` for a server timestamp; `CurrentDateTime`, `UtcNow` and `NewGuid` are the others. A value the client set for the property is not sent. |
 | `ReturnOutputToProperty` | `false` | Reads the value the server stored back into the property, in the same statement as the write (`OUTPUT` on SQL Server, `RETURNING` on PostgreSQL and SQLite), on every write path including the bulk engine. The property takes it once the save commits (through a caller's context, as its save runs), so a save that fails leaves the object's own value in place for the next one. A write that reads back runs as a reader rather than a non-query, which costs batched and bulk saves measurably (see `Timestamp` above). On SQL Server a table with an enabled trigger refuses `OUTPUT` (error 334), and the write fails with a message saying so. |
@@ -91,7 +91,8 @@ Each property maps to a column type by its CLR type, or by `ColumnDataType` when
 | `DateTime` with `ColumnDataType.Date` | `date` | `date` | `DATE` (text) |
 | `DateTimeOffset` | `datetimeoffset(7)` | `timestamptz` (UTC, microseconds) | `DATETIMEOFFSET` (UTC text, ticks) |
 | `Guid`, or an entity stored by its `ID` | `uniqueidentifier` | `uuid` | `UUID` (lower-case text) |
-| `byte[]` | `varbinary(max)` | `bytea` | `BLOB` |
+| `byte[]`, or `byte[]` with `ColumnDataType.LargeBinary` | `varbinary(max)` | `bytea` | `BLOB` |
+| `byte[]` with `ColumnDataType.Binary` | `varbinary(8000)`, or the given length | `bytea` (no length) | `BLOB` (no length) |
 | a property declared `ColumnDataType.Integer` | `int` | `integer` | `INTEGER` |
 | a type implementing `IDatabaseStringValue` (stored as its `DatabaseStringValue`) | `varchar(255)`, or the given length | `varchar(255)`, the same way | `VARCHAR(255)`, the same way |
 | a type whose name contains `TFMJsonString` | `json` | `jsonb` | `JSON_TEXT` |

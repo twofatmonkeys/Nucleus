@@ -11,8 +11,6 @@ limits by design, described here.
   has fails the read; and moving an existing column between a number and a name is refused by the
   schema update, so the values are moved by hand, through a new column. See
   [Enums stored as their names](entities.md#enums-stored-as-their-names).
-- **`ColumnDataType.Binary` and `LargeBinary` fail the schema build.** They are in the enum but no
-  provider maps them; a `byte[]` property with no `DataType` is a binary column.
 
 - **The parameterless `AddNucleus()` makes the schema writable.** `ReadOnlySchema` is `true` by
   default, but that overload sets it `false`, so the shortest registration creates and updates
