@@ -128,6 +128,27 @@ namespace TFM.Nucleus.Tests
         }
 
         [Fact]
+        public void GetRequiredLinkedID_ReadsTheHeldID_OrTheEntitysID_AndThrowsOnNothing()
+        {
+            var id = Guid.NewGuid();
+            var stack = new StackLoader();
+            var source = Load(stack, id)[0];
+
+            Assert.Equal(id, source.GetRequiredLinkedID(s => s.Target));
+            Assert.Equal(id, source.GetRequiredLinkedID(nameof(CmLinkSource.Target)));
+            Assert.Equal(0, stack.Single + stack.Batched);
+
+            var other = new CmLinkTarget();
+            source.Target = other;
+            Assert.Equal(other.ID, source.GetRequiredLinkedID(s => s.Target));
+
+            source.Target = null;
+            var ex = Assert.Throws<InvalidOperationException>(() => source.GetRequiredLinkedID(s => s.Target));
+            Assert.Contains("CmLinkSource.Target", ex.Message);
+            Assert.Throws<ArgumentException>(() => source.GetRequiredLinkedID("NotAReference"));
+        }
+
+        [Fact]
         public void GetLinkedID_IsNull_ForNothingHeld_OrAnEmptyID()
         {
             Assert.Null(Stored(null).GetLinkedID(s => s.Target));

@@ -442,6 +442,9 @@ namespace PortlyPrimate
             // the keeper. ToString, Validate and code that matches rows by keeper read it this way.
             Guid? keeperId = loaded.GetLinkedID(r => r.Keeper);
 
+            // A required reference: its ID, or an InvalidOperationException when it holds nothing.
+            Guid requiredKeeperId = loaded.GetRequiredLinkedID(r => r.Keeper);
+
             // The keeper on the asynchronous path, kept on the resident: reading Keeper after it runs no query.
             var keeper = await loaded.LoadLinkAsync(r => r.Keeper, ct);
 
@@ -450,6 +453,7 @@ namespace PortlyPrimate
             await residents.LoadLinkAsync(r => r.Keeper, ct);
             #endregion
             Assert.Equal(keeper!.ID, keeperId);
+            Assert.Equal(keeperId, requiredKeeperId);
             Assert.Same(keeper, loaded.Keeper);
             return residents.Count(r => r.Keeper != null);
         }

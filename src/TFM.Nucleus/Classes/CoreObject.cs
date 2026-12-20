@@ -514,6 +514,16 @@ namespace TFM.Nucleus
             };
         }
 
+        /// <summary>
+        /// The ID a required reference holds, read as <see cref="GetLinkedID(string)"/> reads it,
+        /// for code that relies on it being set.
+        /// </summary>
+        /// <exception cref="ArgumentException">The property is not a <c>[LinkedObject]</c> or a child's parent.</exception>
+        /// <exception cref="InvalidOperationException">The reference holds nothing.</exception>
+        public Guid GetRequiredLinkedID(string property) =>
+            GetLinkedID(property)
+            ?? throw new InvalidOperationException($"{GetType().Name}.{property} holds no reference, and it is read as required.");
+
         /// <summary>The schema of the <c>[LinkedObject]</c> or <c>[ParentObject]</c> named <paramref name="property"/>.</summary>
         internal IPropertySchema LinkProperty(string property)
         {

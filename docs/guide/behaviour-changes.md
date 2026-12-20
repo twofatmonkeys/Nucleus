@@ -9,6 +9,9 @@ from the top until you reach a section you have already taken.
   `TFM.Nucleus.Testing`, and `StartSharedStackAsync`, has an overload with an action on them, so a
   test can run under `LazyLinkReads = Throw` without a container of its own. The stack's schema
   stays writable whatever the action sets.
+- **`GetRequiredLinkedID`**, new on `CoreObject` and as an extension beside `GetLinkedID`, reads
+  a required reference's ID as a `Guid` and throws `InvalidOperationException` when it holds
+  nothing.
 
 ## Follow-ups from the documentation review
 

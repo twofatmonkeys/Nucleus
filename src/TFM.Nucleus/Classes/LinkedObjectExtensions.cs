@@ -23,6 +23,19 @@ namespace TFM.Nucleus
         }
 
         /// <summary>
+        /// The ID a required reference holds, without loading the entity, throwing when it holds
+        /// nothing: <c>payment.GetRequiredLinkedID(p => p.Membership)</c>.
+        /// See <see cref="CoreObject.GetRequiredLinkedID(string)"/>.
+        /// </summary>
+        public static Guid GetRequiredLinkedID<T, TLink>(this T obj, Expression<Func<T, TLink?>> link)
+            where T : CoreObject
+            where TLink : class, ICoreObject
+        {
+            ArgumentNullException.ThrowIfNull(obj);
+            return obj.GetRequiredLinkedID(PropertyName(link));
+        }
+
+        /// <summary>
         /// Loads the entity the reference holds the ID of, on the asynchronous path, and keeps it on
         /// the object, so reading the property afterwards runs no query:
         /// <c>var membership = await payment.LoadLinkAsync(p => p.Membership, ct)</c>. A reference
