@@ -661,6 +661,14 @@ index, because it was asked for, and initialisation warns of the pair. Cover:
 `CoveringTableIndexTests`, and `TableIndexIntegrationTests.CoveredForeignKey_HasNoIndexOfItsOwn_AndAnOldOneIsDroppedOnStart`
 on every provider.
 
+The first version read the type's `[TableIndex]` attributes for every column of every table schema
+built, and reading attributes allocates them anew: the in-process benchmarks that build table
+schemas rose 7.5% ("parse predicate x200") and 6.2% ("delete removed build 50"), under the gate's
+tolerance, so it shipped in 2.26.354.2-beta.1 and was found only by measuring the merged betas
+together. The declarations are now read once per type (`IObjectSchema.DeclaredTableIndexes`), and
+both scenarios are within 0.3% of their baselines: about 8 bytes a column, the covering index's
+name each `ColumnSchema` keeps, paid when a schema is built.
+
 ### `ToListAsync` streamed, so every child and included query was a command of its own (December 2026)
 
 The guide promised that `Include` loads in the same round trip as the rows, and its own example
