@@ -470,9 +470,13 @@ namespace TFM.Nucleus
         /// </summary>
         private ICoreObject? ResolveLinkedObject(IPropertySchema link, Guid id)
         {
-            // Describing an object for a log runs its ToString() mid-save; a read here would query.
+            // Describing an object for a log runs its ToString() mid-save; a read here would query,
+            // so the reference reads as empty and the describer reports it.
             if (ObjectDescriber.IsDescribing && !(_properties.TryGetValue(link.Name, out var loaded) && loaded is ICoreObject))
-                throw new LinkReadWhileDescribingException(GetType(), link.Name);
+            {
+                ObjectDescriber.NoteUnloadedRead(GetType(), link.Name);
+                return null;
+            }
             lock (_properties)
             {
                 if (_properties.TryGetValue(link.Name, out var held) && held is ICoreObject resolved)

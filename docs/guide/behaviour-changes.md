@@ -12,6 +12,10 @@ from the top until you reach a section you have already taken.
 - **`GetRequiredLinkedID`**, new on `CoreObject` and as an extension beside `GetLinkedID`, reads
   a required reference's ID as a `Guid` and throws `InvalidOperationException` when it holds
   nothing.
+- **An unloaded reference read while an object is named for a log reads as null**, and the rest of
+  the object's own name is kept. It used to fail the whole name, which fell back to the type and
+  ID. A `ToString()` that throws on the empty reference (`Sanctuary!.Name`) still falls back. The
+  warning, once per type, still names the reference and `GetLinkedID`.
 
 ## Follow-ups from the documentation review
 

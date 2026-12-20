@@ -667,6 +667,13 @@ type and ID on any failure, and warns once per type, naming the reference and `G
 that was the cause. Cover: the `ObjectLogTests` on a throwing `ToString()`, one that reads an
 unloaded reference, one that reads a held one, and the `ILogger` summary.
 
+Follow-up, December 2026: one unloaded reference cost the whole name, so `Mavis of Canopy` became
+`Keeper - {id}` for want of the sanctuary. `ResolveLinkedObject` now returns null while describing
+and notes the reference on the describer, which keeps the name and warns once per type;
+`LinkReadWhileDescribingException` is gone. A `ToString()` that throws on the empty reference
+still falls back, and its warning names the reference. Cover: the same tests, and one for a
+`ToString()` that dereferences the empty reference.
+
 ### A reference read without Include was a query a row, silent, synchronous and unshared (December 2026)
 
 Found by a consumer trial: a page that read a `[LinkedObject]` on every row without `Include` sent

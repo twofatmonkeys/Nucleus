@@ -97,7 +97,7 @@ namespace TFM.Nucleus.Tests
         public override string ToString() => throw new InvalidOperationException("no name yet");
     }
 
-    /// <summary>A ToString() that reads a reference: fine once it is loaded, refused while it is not.</summary>
+    /// <summary>A ToString() that reads a reference: fine once it is loaded, empty while it is not.</summary>
     public class OlNamingKeeper : CoreObject<OlNamingKeeper>
     {
         [DatabaseColumn]
@@ -121,6 +121,19 @@ namespace TFM.Nucleus.Tests
         public OlSanctuary? Sanctuary { get => GetValue<OlSanctuary>(); set => SetValue(value); }
 
         public override string ToString() => $"{Name} of {Sanctuary?.Name}";
+    }
+
+    /// <summary>A ToString() that relies on a reference being loaded, so it throws while it reads as empty.</summary>
+    public class OlStrictKeeper : CoreObject<OlStrictKeeper>
+    {
+        [DatabaseColumn]
+        public string? Name { get => GetValue<string>(); set => SetValue(value); }
+
+        [LinkedObject]
+        [DatabaseColumn]
+        public OlSanctuary? Sanctuary { get => GetValue<OlSanctuary>(); set => SetValue(value); }
+
+        public override string ToString() => $"{Name} of {Sanctuary!.Name}";
     }
 
     public class OlFeed : CoreChildObject<OlFeed, OlResident>
@@ -425,7 +438,7 @@ namespace TFM.Nucleus.Tests
         }
 
         [Fact]
-        public void A_ToStringThatReadsAnUnloadedReference_ReadsNothing_AndIsNamedByTypeAndID()
+        public void A_ToStringThatReadsAnUnloadedReference_ReadsItAsEmpty_AndKeepsTheRestOfTheName()
         {
             var logger = new RecordingLogger();
             var writer = NewWriter(out _, logger: logger);
@@ -438,13 +451,35 @@ namespace TFM.Nucleus.Tests
             var entry = Assert.Single(Capture(writer, keeper));
 
             Assert.Equal(0, loader.Calls);
-            Assert.StartsWith($"Updated OlNamingKeeper - {keeper.ID},", entry.Entry);
+            Assert.Equal("Updated Mavis Jones of , updated Name from Mavis.", entry.Entry);
             var warning = Assert.Single(logger.Entries, e => e.Level == LogLevel.Warning);
             Assert.Contains("OlNamingKeeper.Sanctuary", warning.Message);
+            Assert.Contains("left empty", warning.Message);
             Assert.Contains("GetLinkedID", warning.Message);
             // Outside the log the reference still loads as it always did.
             Assert.Null(keeper.Sanctuary);
             Assert.Equal(1, loader.Calls);
+        }
+
+        [Fact]
+        public void A_ToStringThatThrowsOnAnUnloadedReference_IsNamedByTypeAndID_AndTheWarningNamesTheReference()
+        {
+            var logger = new RecordingLogger();
+            var writer = NewWriter(out _, logger: logger);
+            var keeper = Stored(new OlStrictKeeper { Name = "Mavis" });
+            ((ICoreObject)keeper).BindValue(nameof(OlStrictKeeper.Sanctuary), Guid.NewGuid());
+            var loader = new CountingLoader();
+            ((ICoreObject)keeper).BindLinkedObjectLoader(loader);
+            keeper.Name = "Mavis Jones";
+
+            var entry = Assert.Single(Capture(writer, keeper));
+
+            Assert.Equal(0, loader.Calls);
+            Assert.Equal($"Updated OlStrictKeeper - {keeper.ID}, updated Name from Mavis.", entry.Entry);
+            var warning = Assert.Single(logger.Entries, e => e.Level == LogLevel.Warning);
+            Assert.Contains("OlStrictKeeper.Sanctuary", warning.Message);
+            Assert.Contains("NullReferenceException", warning.Message);
+            Assert.Contains("GetLinkedID", warning.Message);
         }
 
         [Fact]
@@ -471,7 +506,7 @@ namespace TFM.Nucleus.Tests
             ((ICoreObject)keeper).CommitChanges(logger);
 
             Assert.Equal(0, loader.Calls);
-            Assert.Contains(logger.Entries, e => e.Level == LogLevel.Information && e.Message.StartsWith($"Updated OlSummaryKeeper - {keeper.ID}, updated Name from Mavis"));
+            Assert.Contains(logger.Entries, e => e.Level == LogLevel.Information && e.Message.StartsWith("Updated Mavis Jones of , updated Name from Mavis"));
             Assert.Contains(logger.Entries, e => e.Level == LogLevel.Warning && e.Message.Contains("OlSummaryKeeper.Sanctuary"));
             Assert.DoesNotContain(logger.Entries, e => e.Level == LogLevel.Error);
         }

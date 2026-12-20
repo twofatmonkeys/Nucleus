@@ -87,7 +87,8 @@ defect in Nucleus: report it rather than working around it in your code.
 
 - `ToString()` names an object in the audit summary and the object log, inside the save. It must do
   no I/O and must not throw: read a reference in it with `GetLinkedID`, never through an unloaded
-  property. One that fails is named by its type and ID instead, with a warning. See
+  property, which reads as null there. One that throws is named by its type and ID instead, with a
+  warning. See
   [How an object is named](https://github.com/twofatmonkeys/Nucleus/blob/master/docs/guide/object-log.md#how-an-object-is-named).
 - `Validate()` runs inside the save too, and the same holds for it and for the messages it builds.
 

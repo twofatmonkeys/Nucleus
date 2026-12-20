@@ -294,8 +294,8 @@ The [Relationships](relationships.md) page explains these; this is the list.
 
 Audit summaries and the object log name each object by its `ToString()` while the change is
 recorded, inside the save. An override must do no I/O and must not throw: read a reference in it
-with `GetLinkedID`, never through an unloaded property. One that fails is named by its type and ID
-instead, with a warning; see [How an object is named](object-log.md#how-an-object-is-named).
+with `GetLinkedID`, never through an unloaded property, which reads as null there. One that throws
+is named by its type and ID instead, with a warning; see [How an object is named](object-log.md#how-an-object-is-named).
 
 ## The static API
 

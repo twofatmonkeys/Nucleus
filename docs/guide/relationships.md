@@ -398,7 +398,7 @@ await residents.LoadLinkAsync(r => r.Keeper, ct);
 - `GetLinkedID` reads the ID as the object holds it and never loads the entity. It is what
   `ToString()`, `Validate()`, a mapping to a DTO's `KeeperId` and code that groups or matches rows by
   the reference read. While an object is named for a log, inside the save, a reference read
-  through its property is refused rather than loaded, so `ToString()` must read it this way. A change not yet saved reads as the property does. A child's `Parent` reads
+  through its property reads as null rather than loading, so `ToString()` must read it this way. A change not yet saved reads as the property does. A child's `Parent` reads
   the same way.
 - `GetRequiredLinkedID` is the same read for a reference the code relies on: it returns the `Guid`,
   and throws `InvalidOperationException` naming the type and property when the reference holds
