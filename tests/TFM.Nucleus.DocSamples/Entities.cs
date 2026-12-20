@@ -15,7 +15,7 @@ namespace PortlyPrimate
         [DatabaseColumn(Scale = 1)]
         public decimal WeightKg { get => GetValue<decimal>(); set => SetValue(value); }
 
-        [DatabaseColumn]                                   // an enum is stored as its integer
+        [DatabaseColumn]                                   // an enum is stored as its integer, unless EnumAsText
         public Mood Mood { get => GetValue<Mood>(); set => SetValue(value); }
     }
     #endregion

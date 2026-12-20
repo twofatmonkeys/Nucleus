@@ -104,18 +104,18 @@ namespace PortlyPrimate
         [Fact]
         public async Task TheUserProvider_SaysWhoIsSignedInAndFindsAnyoneByID()
         {
-            var brenda = new SanctuaryUser(Guid.NewGuid(), "brenda@example.org", "Brenda", "Keeper", "Brenda Keeper");
-            var colin = new SanctuaryUser(Guid.NewGuid(), "colin@example.org", "Colin", null, "Colin");
+            var mavis = new SanctuaryUser(Guid.NewGuid(), "mavis@portlyprimate.example", "Mavis", null, "Mavis");
+            var colin = new SanctuaryUser(Guid.NewGuid(), "colin@portlyprimate.example", "Colin", null, "Colin");
             var users = new SanctuaryUsers();
-            users.Hire(brenda);
+            users.Hire(mavis);
             users.Hire(colin);
 
             Assert.Null(users.Get());
             await Assert.ThrowsAsync<UserRequiredException>(() => UserSamples.WhoAsync(users, colin.ID, Ct));
             Assert.IsAssignableFrom<NucleusException>(new UserRequiredException());
 
-            users.SignedIn = brenda;
-            Assert.Equal("Hello, Brenda Keeper. Brenda Keeper read a weigh-in by Colin", await UserSamples.WhoAsync(users, colin.ID, Ct));
+            users.SignedIn = mavis;
+            Assert.Equal("Hello, Mavis. Mavis read a weigh-in by Colin", await UserSamples.WhoAsync(users, colin.ID, Ct));
             Assert.EndsWith("someone who has left", await UserSamples.WhoAsync(users, Guid.NewGuid(), Ct));
         }
 

@@ -32,7 +32,7 @@ namespace TFM.Nucleus.Data.Providers
         public Exception? Fault { get; private set; }
         public bool IsFaulted => Fault != null;
 
-        /// <summary>Data for <typeparamref name="T"/> changed outside this process.</summary>
+        /// <summary>Data for <typeparamref name="T"/> changed, by any writer, this process's own saves included.</summary>
         public event EventHandler<ChangeSubscriptionChangedEventArgs>? Changed;
 
         /// <summary>The subscription faulted and will not re-arm; dispose and subscribe again.</summary>

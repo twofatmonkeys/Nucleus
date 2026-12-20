@@ -12,11 +12,13 @@ src\TFM.Nucleus.Data.SQL\        SQL Server provider
 src\TFM.Nucleus.Data.PostgreSQL\ PostgreSQL provider
 src\TFM.Nucleus.Data.SQLite\     SQLite provider
 src\TFM.Nucleus.Testing\         live-database test support
+analyzers\TFM.Nucleus.Analyzers\ the modelling analyzer (NUC001, NUC002): netstandard2.0, packed inside TFM.Nucleus, not a package of its own
 tests\Shared\                    test support linked into every test project: source paths and the benchmark harness
 tools\Run-Benchmarks.ps1         runs every benchmark suite in its own process, and gates or accepts the baselines
 tests\TFM.Nucleus.Tests\         unit tests, no database
 tests\TFM.Nucleus.IntegrationTests\  live database tests: every suite runs once per provider (SqlServer\, Postgres\ and Sqlite\ hold the subclasses and the engine-only tests)
 tests\TFM.Nucleus.DocSamples\    the documentation's examples as code, and the tests that run them and hold the pages to them
+tests\TFM.Nucleus.Analyzers.Tests\ the analyzer's tests, over sample code compiled against the real TFM.Nucleus
 docs\guide\                     the consumer documentation, one page per topic
 ```
 
@@ -44,7 +46,9 @@ The benchmarks catch a regression on the save and read paths. They are opt-in: e
 | Database | `tests/TFM.Nucleus.IntegrationTests/Benchmarks`: `SaveBenchmarks` and `ReadBenchmarks`, per provider | Saves (one at a time, a batch, the split sync path, the bulk engine, parent and child graphs inserted, updated, pruned and deleted, three levels, the save builder alone) and reads (flat, sync, streamed, paged, by ID, graphs with and without children, lazy collections listed, included and read, children read and counted by parent) | Allocations, against `Baselines/<machine>/`; time reported |
 | Database-free | `tests/TFM.Nucleus.Tests/Benchmarks/InProcessBenchmarks.cs` | The save graph walk, child validation, the write and delete builders, binding rows to a graph, materialising, translating a predicate | Allocations, against `Baselines/any/`; time reported, against `Baselines/<machine>/` |
 
-A baseline file is named `<suite>.<provider>.<framework>.<configuration>.json` (`inprocess.<framework>.<configuration>.json` for the database-free kind). The database baselines are filed per machine, because a driver's allocations and every time depend on the machine and its database; the database-free allocations are deterministic and are filed once for every machine. Allocations fail above 10% and 4 KB; a time is flagged in the table above 20% and 2 ms (`NUCLEUS_BENCHMARK_TOLERANCE` changes the percentage). Allocations are counted across the whole process, so only one benchmark measures at a time on a machine, whatever the process or provider, and a test stack boots only between measurements. Before measuring, a database suite deletes any rows a stopped run left and compacts the tables (`VACUUM` on PostgreSQL and SQLite), so a scan reads the same pages each time.
+A baseline file is named `<suite>.<provider>.<framework>.<configuration>.json` (`inprocess.<framework>.<configuration>.json` for the database-free kind). The database baselines are filed per machine, because a driver's allocations and every time depend on the machine and its database; the database-free allocations are deterministic and are filed once for every machine. Allocations fail above 10% and 4 KB; a time is flagged in the table above 20% and 2 ms (`NUCLEUS_BENCHMARK_TOLERANCE` changes the percentage). Allocations are counted across the whole process, so only one benchmark measures at a time on a machine, whatever the process or provider, and a test stack boots only between measurements. Before measuring, a database suite deletes any rows a stopped run left and compacts the tables (`VACUUM` on PostgreSQL and SQLite; on SQL Server it rebuilds the benchmark
+tables' indexes and clears the database's plan cache), so a scan reads the same pages, and a save
+compiles the same plans, each time.
 
 A database suite allocates 15-20% more for the same work after another suite's heavy work in the same process, so each database suite runs in a test process of its own. `tools/Run-Benchmarks.ps1` does that: it builds Release, then runs the database-free suite and every provider's Save and Read suite, each in its own process, for each framework, and exits non-zero if any fails. A second database suite in one process skips, naming the script, rather than measuring wrong.
 

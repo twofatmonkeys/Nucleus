@@ -43,17 +43,23 @@ defect in Nucleus: report it rather than working around it in your code.
   `[DatabaseColumn]`. Never keep its ID as a raw `Guid` property, beside the reference or in place
   of one (NUC001). The reference stores the same ID, gets a foreign key, and reads through
   `Include` in a listing's own round trip.
-- Read the ID a reference holds with `GetLinkedID` (`payment.GetLinkedID(p => p.Membership)`). It
+- A raw `Guid` with `[ForeignKey(typeof(T))]` is the one exception: a column whose ID the code
+  only stores and compares, never follows to the entity, such as an ID a table shared with another
+  application keeps. It gets the foreign key, and NUC001 does not report it.
+- Read the ID a reference holds with `GetLinkedID` (`resident.GetLinkedID(r => r.Keeper)`). It
   runs no query, whether or not the load included the reference, so it is what `ToString()`,
   `Validate()`, a mapping to a DTO and code that matches rows by the reference read.
 - A listing that reads a reference on every row includes it (`Include(m => m.Keeper)`). Never load
-  the referenced entities by their IDs by hand. A reference read without `Include` is read for
-  every row of the load in one query, and logs a warning naming the `Include` to add
-  (`NucleusOptions.LazyLinkReads`; set it to `Throw` in a test host to fail the test instead).
+  the referenced entities by their IDs by hand. A reference read without `Include` on the
+  synchronous path is read for every row of the load in one query, and logs a warning naming the
+  `Include` to add, once per type and property (`NucleusOptions.LazyLinkReads`; set it to `Throw`
+  in a test host to fail the test instead).
 - On the asynchronous path, read a reference you did not include with `LoadLinkAsync`, not through
   the property, whose first read blocks the thread.
-- A reference's column, and a child's `Parent`, is indexed for you. A `[TableIndex]` that leads
-  with it serves as its index, so it gets no other; see
+- A reference's column, and a child's `Parent`, is indexed for you while it has a foreign key; a
+  reference without one (`[ForeignKey(false)]`, or keys turned off) needs `Indexed = true` if you
+  filter on it. A `[TableIndex]` that leads with the column serves as its index, so it gets no
+  other, unless that index is unique over several keys; see
   [Indexes over several columns](https://github.com/twofatmonkeys/Nucleus/blob/master/docs/guide/entities.md#indexes-over-several-columns).
 - See [Linked objects](https://github.com/twofatmonkeys/Nucleus/blob/master/docs/guide/relationships.md#linked-objects).
 
@@ -62,7 +68,7 @@ defect in Nucleus: report it rather than working around it in your code.
 - Roots that belong to another root (a troop's monkeys) are a
   `NucleusLinkedCollection<TMany, TOne>` on the one, with `[LinkedBy]` naming an indexed key on the
   many. See [Linked collections](https://github.com/twofatmonkeys/Nucleus/blob/master/docs/guide/relationships.md#linked-collections).
-- The key is indexed by `[DatabaseColumn(Indexed = true)]`, or by being the first key of a
+- The key is indexed by `[DatabaseColumn(Indexed = true)]`, by `Unique`, or by being the first key of a
   `[TableIndex]` on the many type that is not unique over several keys. Declare one or the other,
   not both: a column declared `Indexed` that a `[TableIndex]` also leads with keeps two indexes,
   and initialisation warns of it.
@@ -85,6 +91,12 @@ defect in Nucleus: report it rather than working around it in your code.
   [How an object is named](https://github.com/twofatmonkeys/Nucleus/blob/master/docs/guide/object-log.md#how-an-object-is-named).
 - `Validate()` runs inside the save too, and the same holds for it and for the messages it builds.
 
+## Names
+
+- Do not name a column `IsDeleted` or `DeletedAt`, on any type: they are the soft-delete system
+  columns, and a type that becomes soft-deletable fails to start with them. A flag with that
+  meaning takes another name, such as `SoftDeleted`. `ClusterID` is reserved on every type.
+
 ## The manager
 
 - Take `IObjectDataManager`, never the concrete `ObjectDataManager`, and never reach through its
@@ -98,14 +110,16 @@ only at the code being built.
 
 | Rule | Reports | Not reported |
 |---|---|---|
-| NUC001 | A stored `Guid` or `Guid?` property named `XxxId` or `XxxID` on an entity, where `Xxx` is an entity type the project declares, or a reference property beside it. | The key a linked collection's `[LinkedBy]` names; a column with `[ForeignKey]`; a property without `[DatabaseColumn]`. |
-| NUC002 | A `Save` or `SaveAsync` of the loop variable of a `foreach` over a `NucleusChildCollection` or a `NucleusLinkedCollection`, called on it or given it. | A loop over any other list; a save of anything but the loop variable. |
+| NUC001 | A stored `Guid` or `Guid?` property named `XxxId` or `XxxID` on an entity, where `Xxx` is an entity type the project declares, or a reference property beside it. | The key a linked collection's `[LinkedBy]` names, when the one is declared in the same project; a column with `[ForeignKey]`; a property without `[DatabaseColumn]`; an `override`. |
+| NUC002 | A `Save` or `SaveAsync` of the loop variable of a `foreach` over a `NucleusChildCollection` or a `NucleusLinkedCollection`, called on it or given it. | A loop over any other list; a save of anything but the loop variable; a save inside a lambda or a local function in the loop. |
 
-Both are warnings. A project adopting them can set their severity in `.editorconfig` while it moves
-its entities over, and suppress one where a raw ID is deliberate:
+Both are warnings. A project adopting them can lower their severity in `.editorconfig` while it
+moves its entities over:
 
 ```ini
 [*.cs]
 dotnet_diagnostic.NUC001.severity = suggestion
-dotnet_diagnostic.NUC002.severity = warning
 ```
+
+Where a raw ID is deliberate, mark it `[ForeignKey(typeof(T))]` (see above), or suppress the one
+warning with `#pragma warning disable NUC001` or `[SuppressMessage("Nucleus.Modelling", "NUC001")]`.

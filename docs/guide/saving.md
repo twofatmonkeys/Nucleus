@@ -1,8 +1,9 @@
 # Saving and deleting
 
 There is one save and one delete, for one object or a batch. Save the root, and its graph follows:
-its child collections at every depth, the children removed from them, and the linked objects and
-linked collection members it holds. [Relationships](relationships.md) covers what a graph is; this
+its child collections at every depth, the children removed from them, the linked collection
+members it holds, and the linked objects marked `[LinkedObject(forceSave: true)]`. A plain
+reference is stored as the referenced entity's ID and is not saved with it. [Relationships](relationships.md) covers what a graph is; this
 page covers the save itself.
 
 ## Saving through a store
@@ -58,8 +59,15 @@ no transaction, where each statement commits as it runs and `CommitAsync` does n
 `ContextOptions.Default` or set `UseTransaction = false`.
 
 Once the work commits, a context from the manager does what a manager save does: the changes of
-the objects it saved are audited, and the `[Cacheable]` caches of the types it saved or deleted are
-evicted. Work that rolls back does neither. The retry policy does not cover a context: see
+the objects it saved are audited, its object log entries are written, and the `[Cacheable]` caches
+of the types it saved or deleted are evicted. Work that rolls back does none of these.
+
+End a transactional context explicitly. `CommitAsync` commits at once; `RollbackAsync` rolls back
+at once, releasing its locks, with the context still open; `TryRollbackAsync` is the form for a
+catch block, and never throws. A failure of the context's own operations already marks it for
+rollback, so a commit after one throws. Never rely on dispose: until v3 a context disposed without
+a commit still commits, with a warning, unless the provider sets `RequireCommit` (see the
+[known limits](known-limits.md#saving)). The retry policy does not cover a context: see
 [Retries](#retries).
 
 ## Saving a batch
@@ -105,7 +113,7 @@ A broken foreign key is a `ForeignKeyViolationException`, of kind `ForeignKeyVio
 transient, thrown as it is in the same way (see [Foreign keys](schema.md#foreign-keys)). It names the
 reference whose key broke, which is the side that points: `EntityType`, `PropertyName` and
 `ColumnName` are the entity and the property holding the reference, `ReferencedType` the entity it
-points at, and `Is<T>(name)` tests for it. On a refused delete they name the entity still pointing
+points at, `KeyName` the engine's name for the key, and `Is<T>(name)` tests for it. On a refused delete they name the entity still pointing
 at the row. SQLite does not say which key broke, so there the names are null and `Is<T>` is false.
 
 <!-- sample: unique-violation -->
@@ -152,7 +160,7 @@ other Nucleus exceptions are.
   for a commit that failed in a way that does not say whether it took effect
   (`CommitOutcomeUnknown`), and for a write on a context with no transaction, where each statement
   commits as it runs. It is false for a read, and for a write whose transaction did not commit,
-  which covers every manager save and delete.
+  which covers every failure of a manager save or delete before its commit.
 - **`Operation`**: what Nucleus was doing (`Open`, `Read`, `Write`, `Delete`, `Commit`, ...).
 - **`Attempts`**: how many times Nucleus tried the step that failed (see below).
 
@@ -253,7 +261,9 @@ ignored there.
 ### Other exceptions
 
 Every exception Nucleus defines derives from `NucleusException` (`TFM.Nucleus`), so
-`catch (NucleusException)` catches the family: `DatabaseException` and `UniqueViolationException`,
+`catch (NucleusException)` catches the family: `DatabaseException`, `UniqueViolationException` and
+`ForeignKeyViolationException`, `LinkNotIncludedException` (see
+[LazyLinkReads](relationships.md#when-a-reference-is-read-without-include)),
 `DataProviderException` and each provider's own, `DataContextException` (a context used in a way
 it cannot serve, such as a commit after a rollback), `InvalidQueryException`, `CoreObjectException`
 and the schema exceptions.
@@ -265,14 +275,14 @@ were thrown, not wrapped.
 
 ## Change notifications
 
-A subscription tells a process that rows of a type were changed by something else, so it can
-reload what it holds. SQL Server and PostgreSQL offer it; SQLite does not.
+A subscription tells a process that rows of a type were changed, by any writer, this process's own
+saves included, so it can reload what it holds. SQL Server and PostgreSQL offer it; SQLite does not.
 
 <!-- sample: change-subscription -->
 ```csharp
 // SQL Server and PostgreSQL only: SQLite throws NotSupportedException.
 await using var subscription = await data.SubscribeToChangesAsync<BananaVariety>(ct);
-subscription.Changed += (_, e) => Console.WriteLine($"{e.EntityType.Name} changed outside this process: reload it.");
+subscription.Changed += (_, e) => Console.WriteLine($"{e.EntityType.Name} changed: reload it.");
 subscription.Faulted += (_, e) => Console.WriteLine("The subscription died; subscribe again.");
 ```
 

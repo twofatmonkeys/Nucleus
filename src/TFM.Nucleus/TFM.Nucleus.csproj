@@ -10,7 +10,7 @@
     <PackageId>TFM.Nucleus</PackageId>
     <Title>TFM.Nucleus</Title>
     <RootNamespace>TFM.Nucleus</RootNamespace>
-    <Description>The Nucleus ORM core: CoreObject entity base classes, attribute-driven schema reflection with IL-emitted materializers, change tracking, the static convenience API (LoadByID, LoadWhere, Save), NucleusLoggerProvider and DI registration via AddNucleus and AddNucleusLogging.</Description>
+    <Description>The Nucleus ORM core: CoreObject entity base classes, attribute-driven schema reflection with IL-emitted materialisers, change tracking, the static convenience API (LoadByID, LoadWhere, Save), NucleusLoggerProvider and DI registration via AddNucleus and AddNucleusLogging.</Description>
     <PackageTags>tfm;nucleus;orm;entity;change-tracking;dependency-injection</PackageTags>
   </PropertyGroup>
 

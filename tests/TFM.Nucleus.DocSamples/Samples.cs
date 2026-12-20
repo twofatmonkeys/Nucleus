@@ -170,7 +170,7 @@ namespace PortlyPrimate
                 options.Database = "PortlyPrimateShop";
                 options.Username = "sanctuary";
                 options.Password = password;
-                options.TableNaming = TableNamingPolicy.ObjectName(2);   // tables named by the last two parts of the type name
+                options.TableNaming = TableNamingPolicy.ObjectName(2);   // for entities that name no policy; ShopRoot<T> names its own, which wins
                 options.RenameFullNameTables = true;                     // adopt each existing full-name table
             });
             #endregion
@@ -423,8 +423,9 @@ namespace PortlyPrimate
 
             // Without Include, the first read of each is a round trip of its own.
             var loaded = await data.LoadByIDAsync<Resident>(brenda.ID, ct);
-            var keeper = loaded!.Keeper;                   // loads the keeper
-            var naps = loaded.Naps.Count();                // loads the naps
+            var keeper = loaded!.Keeper;                   // loads the keeper, blocking the thread for it
+            var naps = loaded.Naps.Count();                // loads the naps, the same way
+            // On the asynchronous path: await loaded.LoadLinkAsync(r => r.Keeper, ct) and await loaded.Naps.LoadAsync(ct).
             #endregion
             Assert.Single(residents);
             Assert.Single(troops[0].Residents);
@@ -445,12 +446,12 @@ namespace PortlyPrimate
             var keeper = await loaded.LoadLinkAsync(r => r.Keeper, ct);
 
             // The keepers of rows already in hand, in one query. A listing includes them instead.
-            var troop = await data.Get<Resident>().Where(r => r.TroopId == loaded.TroopId).ToListAsync(ct);
-            await troop.LoadLinkAsync(r => r.Keeper, ct);
+            var residents = await data.Get<Resident>().Where(r => r.TroopId == loaded.TroopId).ToListAsync(ct);
+            await residents.LoadLinkAsync(r => r.Keeper, ct);
             #endregion
             Assert.Equal(keeper!.ID, keeperId);
             Assert.Same(keeper, loaded.Keeper);
-            return troop.Count(r => r.Keeper != null);
+            return residents.Count(r => r.Keeper != null);
         }
 
         public async Task<long> ChildQueryAsync(Resident resident, CancellationToken ct)
@@ -636,7 +637,7 @@ namespace PortlyPrimate
             var viaQuery = await data.Get<MischiefReport>().IncludeDeleted().Where(r => r.Culprit == "Brenda").ToListAsync(ct);
             var ever = await data.Rows<MischiefReport>(r => r.Culprit == "Brenda").IncludeDeleted().CountAsync(ct);    // a row read sees them when asked too
 
-            // Delete by predicate: no row is loaded, child rows go too, and the count comes back.
+            // Delete by predicate: no row is loaded as an object, child rows go too, and the count comes back.
             var removed = await data.DeleteWhereAsync<WeighIn>(w => w.MonkeyName == "Nobody", ct);
             #endregion
             Assert.Empty(live);
@@ -697,7 +698,7 @@ namespace PortlyPrimate
             #region change-subscription
             // SQL Server and PostgreSQL only: SQLite throws NotSupportedException.
             await using var subscription = await data.SubscribeToChangesAsync<BananaVariety>(ct);
-            subscription.Changed += (_, e) => Console.WriteLine($"{e.EntityType.Name} changed outside this process: reload it.");
+            subscription.Changed += (_, e) => Console.WriteLine($"{e.EntityType.Name} changed: reload it.");
             subscription.Faulted += (_, e) => Console.WriteLine("The subscription died; subscribe again.");
             #endregion
             await Task.CompletedTask;

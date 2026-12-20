@@ -13,6 +13,7 @@ engine. This page lists what an application can see differ, then each provider's
 | Change notifications | Yes, with Service Broker enabled | Yes, with no setup | No |
 | Bulk engine | `SqlBulkCopy` | COPY BINARY | None: commands in turn |
 | `[TableIndex]` included columns | Yes | Yes | Keys only |
+| Foreign keys | Named constraints, added and dropped in place | Named constraints, added and dropped in place | Part of each column's definition: a change of keys rebuilds the table, and a violation does not name the key |
 
 ## SQL Server
 
@@ -178,8 +179,9 @@ raises them.
 
 No connection enlists in an ambient transaction. A transactional context opened inside a
 `TransactionScope` fails with a `DataContextException` of kind `AmbientTransaction`, because its own
-transaction would commit even if the scope rolled back. Reads, which are not transactional, run
-inside a scope as before.
+transaction would commit even if the scope rolled back. That includes every save and delete the
+manager runs, which open a transactional context of their own. Reads, which are not transactional,
+run inside a scope as before.
 
 ### SQLConfiguration
 
@@ -205,7 +207,8 @@ inside a scope as before.
 | `ReadCommittedSnapshotOnCreate` | `true` | Turn on `READ_COMMITTED_SNAPSHOT` for a database the provider creates, right after creating it, so its reads take the last committed version of a row instead of waiting behind a save. An existing database is never changed; initialise logs a warning when it has the setting off. If the setting cannot be turned on, the database is left as created, with a warning. |
 | `TableNaming` | `TableNamingPolicy.FullName` | How the tables of entities that name neither their table nor their policy are named: `FullName` or `ObjectName(levels)`. See [Table names](schema.md#table-names). |
 | `RenameFullNameTables` | `false` | Rename a missing table's full-name form to its configured name instead of creating it empty. See [Table names](schema.md#table-names). |
-| `RequireCommit` | `false` | Roll back a transactional context disposed without `Commit` or `CommitAsync`. When off, such a context commits and logs a warning. v3 makes rolling back the only behaviour. See the known limits. |
+| `RequireCommit` | `false` | Roll back a transactional context disposed without `Commit` or `CommitAsync`. When off, such a context commits and logs a warning. v3 makes rolling back the only behaviour. See the [known limits](known-limits.md#saving). |
+| `ForeignKeys` | `true` | Keep a foreign key for each column that holds another row's ID. Turned off, the next start drops the keys Nucleus created, and the indexes that existed only for them. See [Foreign keys](schema.md#foreign-keys). |
 
 Every option except `UseIntegratedSecurity`, `PacketSize`, `BulkBatchSize`,
 `ConnectTimeoutSeconds` and `ReadCommittedSnapshotOnCreate` is one of the shared ones.
@@ -252,7 +255,7 @@ replace it.
 | `Username`, `Password` | none | Credentials. |
 | `Schema` | `public` | The schema the tables live in. Created when missing. |
 | `SslMode` | driver default | `Disable`, `Allow`, `Prefer`, `Require`, `VerifyCA` or `VerifyFull`. |
-| `ConnectionString` | none | A raw Npgsql connection string that bypasses the builder. `Database` still names the database to create and read. Its `Maximum Pool Size` is replaced with `MaxConnectionPoolSize` and its `Enlist` with `false`. |
+| `ConnectionString` | none | A raw Npgsql connection string that bypasses the builder. `Database` is still required, and replaces the string's own database on every connection. Its `Maximum Pool Size` is replaced with `MaxConnectionPoolSize` and its `Enlist` with `false`. |
 | `ConnectAttempts` | `3` | As for SQL Server, for a failure the driver or the server's SQLSTATE marks transient. `ConnectRetryCount` is its obsolete name. |
 | `RetryAttempts` | `1` | As for SQL Server. |
 | `ConnectTimeoutSeconds` | `3` | How long opening a connection waits before it fails, retries included. `0` waits indefinitely; a negative value is refused. Ignored when `ConnectionString` is set, whose own `Timeout` is used the same way. |
@@ -266,6 +269,7 @@ replace it.
 | `TableNaming` | `TableNamingPolicy.FullName` | As for SQL Server. |
 | `RenameFullNameTables` | `false` | As for SQL Server. |
 | `RequireCommit` | `false` | As for SQL Server. |
+| `ForeignKeys` | `true` | As for SQL Server. |
 
 ### SqliteConfiguration
 
@@ -288,6 +292,7 @@ replace it.
 | `TableNaming` | `TableNamingPolicy.FullName` | As for SQL Server. |
 | `RenameFullNameTables` | `false` | As for SQL Server. |
 | `RequireCommit` | `false` | As for SQL Server. |
+| `ForeignKeys` | `true` | As for SQL Server. |
 
 ## Stores for other libraries
 
