@@ -739,6 +739,16 @@ together. The declarations are now read once per type (`IObjectSchema.DeclaredTa
 both scenarios are within 0.3% of their baselines: about 8 bytes a column, the covering index's
 name each `ColumnSchema` keeps, paid when a schema is built.
 
+Follow-up, December 2026: the index PostgreSQL and SQLite kept was a cost on every write for
+nothing. The rule now takes the engine's answer (`GetCoveringTableIndex(property,
+uniqueIndexesFiltered)`): a table schema is built with the cover for every engine, and
+`SchemaManager.BuildSchema` sets each column's for the provider's dialect, so there a unique index
+of several keys covers its first key and the old column index is dropped at the next start. The
+linked collection key check in `TFM.Nucleus` keeps the rule for every engine, because a model is
+valid on all of them or none. Cover: `CoveringTableIndexTests` under the SQLite and PostgreSQL
+dialects, and `TableIndexIntegrationTests.AForeignKeyLedWithByAUniqueIndexOfSeveralKeys_KeepsItsOwnIndex_OnlyWhereUniqueIndexesAreFiltered`
+on every provider.
+
 ### `ToListAsync` streamed, so every child and included query was a command of its own (December 2026)
 
 The guide promised that `Include` loads in the same round trip as the rows, and its own example

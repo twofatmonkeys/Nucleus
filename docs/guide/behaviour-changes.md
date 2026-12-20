@@ -16,6 +16,11 @@ from the top until you reach a section you have already taken.
   the object's own name is kept. It used to fail the whole name, which fell back to the type and
   ID. A `ToString()` that throws on the empty reference (`Sanctuary!.Name`) still falls back. The
   warning, once per type, still names the reference and `GetLinkedID`.
+- **On PostgreSQL and SQLite, a unique `[TableIndex]` over several keys serves its first key.** A
+  foreign key or `Parent` column it leads with gets no index of its own there, and the existing
+  one is dropped at the next start. Those engines create unique indexes whole, so a lookup by the
+  first key uses it. SQL Server, which filters such an index, is unchanged, and a linked
+  collection's key still needs its own index or a covering one that is not unique over several keys.
 - **NUC001 is worded without an article** ("keeps a reference to Owner as a raw Guid"), so a type
   name that starts with a vowel no longer reads "a Owner". What it reports is unchanged.
 

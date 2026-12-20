@@ -59,7 +59,7 @@ defect in Nucleus: report it rather than working around it in your code.
 - A reference's column, and a child's `Parent`, is indexed for you while it has a foreign key; a
   reference without one (`[ForeignKey(false)]`, or keys turned off) needs `Indexed = true` if you
   filter on it. A `[TableIndex]` that leads with the column serves as its index, so it gets no
-  other, unless that index is unique over several keys; see
+  other, unless that index is unique over several keys on SQL Server; see
   [Indexes over several columns](https://github.com/twofatmonkeys/Nucleus/blob/master/docs/guide/entities.md#indexes-over-several-columns).
 - See [Linked objects](https://github.com/twofatmonkeys/Nucleus/blob/master/docs/guide/relationships.md#linked-objects).
 

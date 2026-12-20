@@ -716,6 +716,7 @@
                 "  TFM.Nucleus.IObjectSchema::public abstract TFM.Nucleus.IPropertySchema TryGetProperty(System.String)",
                 "  TFM.Nucleus.IObjectSchema::public virtual System.Boolean TryGetChildCollectionProperty(System.Type, out TFM.Nucleus.IPropertySchema)",
                 "  TFM.Nucleus.IObjectSchema::public virtual System.String GetCoveringTableIndex(TFM.Nucleus.IPropertySchema)",
+                "  TFM.Nucleus.IObjectSchema::public virtual System.String GetCoveringTableIndex(TFM.Nucleus.IPropertySchema, System.Boolean)",
                 "  TFM.Nucleus.IObjectSchema::public virtual TFM.Nucleus.IPropertySchema GetLinkedCollectionKey(TFM.Nucleus.IPropertySchema)",
                 "  TFM.Nucleus.IObjectSchemaCollection::TFM.Nucleus.IObjectSchema Item[System.String] { get; }",
                 "  TFM.Nucleus.IObjectSchemaCollection::TFM.Nucleus.IObjectSchema Item[System.Type] { get; }",

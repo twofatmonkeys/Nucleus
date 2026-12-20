@@ -218,9 +218,12 @@ fails initialisation without touching the rows. A child's parent column is alway
 `ColumnSchema` sets `Indexed` for the `[ParentObject]` property, so it is an ordinary column index
 (`NCI_<table>_Parent`) on every path that reads `IndexedColumns`, and an existing table gains it in
 place at its next start. A `[TableIndex]` that leads with a column indexes it
-(`IObjectSchema.GetCoveringTableIndex`, the one rule, unless the index is unique over several keys,
-which SQL Server filters): a covered parent or foreign key column gets no index of its own
-(`ColumnSchema.CoveringTableIndex`), a covered linked collection key counts as indexed, and a
+(`IObjectSchema.GetCoveringTableIndex`, the one rule, unless the index is unique over several keys
+and the engine filters it, `ISchemaDialect.FiltersUniqueIndexes`): a covered parent or foreign key
+column gets no index of its own (`ColumnSchema.CoveringTableIndex`, built for every engine and set
+for the provider's by `SchemaManager.BuildSchema`), a covered linked collection key counts as
+indexed (by the rule for every engine, because `TFM.Nucleus` knows no dialect and a model must hold
+on each), and a
 covered column declared `Indexed` keeps its index with a warning at schema build.
 
 Foreign keys are derived by `SchemaManager.BuildSchema` (`ForeignKeySchema` on

@@ -113,21 +113,29 @@ namespace TFM.Nucleus
 
         /// <summary>
         /// The name of the first <c>[TableIndex]</c> on the type (by name) that serves a lookup by
-        /// <paramref name="property"/> alone, or null when none does. An index serves it when the
-        /// property is its first key and it is not a unique index of several keys: a unique index
-        /// covers only rows whose keys are all set where the engine filters it, so a lookup by the
-        /// first key alone cannot use it. A column such an index covers needs no index of its own:
-        /// a foreign key or a child's parent column gets none, and a linked collection's key counts
-        /// as indexed.
+        /// <paramref name="property"/> alone on every engine, or null when none does. An index
+        /// serves it when the property is its first key and it is not a unique index of several
+        /// keys: a unique index covers only rows whose keys are all set where the engine filters
+        /// it, so a lookup by the first key alone cannot use it. A column such an index covers needs
+        /// no index of its own: a foreign key or a child's parent column gets none, and a linked
+        /// collection's key counts as indexed.
         /// </summary>
-        public string? GetCoveringTableIndex(IPropertySchema property)
+        public string? GetCoveringTableIndex(IPropertySchema property) => GetCoveringTableIndex(property, uniqueIndexesFiltered: true);
+
+        /// <summary>
+        /// The name of the first <c>[TableIndex]</c> on the type (by name) that serves a lookup by
+        /// <paramref name="property"/> alone, on an engine that filters its unique indexes to rows
+        /// whose keys are all set (<paramref name="uniqueIndexesFiltered"/>) or on one whose unique
+        /// indexes hold every row, where a unique index of several keys serves its first key too.
+        /// </summary>
+        public string? GetCoveringTableIndex(IPropertySchema property, bool uniqueIndexesFiltered)
         {
             ArgumentNullException.ThrowIfNull(property);
             string? covering = null;
             foreach (var index in DeclaredTableIndexes(Type))
                 if (index.Keys.Length > 0
                     && index.Keys[0] == property.Name
-                    && (!index.Unique || index.Keys.Length == 1)
+                    && (!uniqueIndexesFiltered || !index.Unique || index.Keys.Length == 1)
                     && (covering is null || string.CompareOrdinal(index.Name, covering) < 0))
                     covering = index.Name;
             return covering;
