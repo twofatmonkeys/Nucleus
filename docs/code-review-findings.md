@@ -594,6 +594,28 @@ one object or over a list. Cover: `LinkedObjectBatchTests`, `LinkedObjectBatchIn
 every provider, and `SqlServer\LinkedObjectBatchRoundTripTests`, which counts one command for the
 reference however many rows read it.
 
+### A [TableIndex] that led with a column did not count as indexing it (December 2026)
+
+Found by a consumer trial. A linked collection's key was accepted only when it was declared
+`Indexed` or `Unique` (`PropertySchema.IsIndexed` reads `[DatabaseColumn]` alone), so a key a
+`[TableIndex("Batch", nameof(BatchId))]` already indexed was refused. Following the message added
+`Indexed = true`, and the table kept two indexes on the column until the `[TableIndex]` was
+removed. Separately, `ColumnSchema.HasColumnIndex` gave every foreign key column an index of its
+own, so a `[LinkedObject]` that a `[TableIndex]` led with had a duplicate index that every write
+maintained.
+
+One rule, `IObjectSchema.GetCoveringTableIndex`, now decides both: a `[TableIndex]` covers its
+first key unless it is unique over several keys. The exception is SQL Server's: a unique
+`[TableIndex]` is filtered to rows whose keys are all non-null (`FiltersUniqueIndexes`), and a
+lookup by its first key alone does not imply the others are set, so the engine cannot use it for a
+foreign key check or a collection's load. The rule takes no dialect, because the key check runs in
+`TFM.Nucleus`, which knows none; PostgreSQL and SQLite keep an index they could do without for a
+unique index of several keys. A foreign key or parent column that is covered gets no index of its
+own and the existing one is dropped by the index sync; a column declared `Indexed` keeps its
+index, because it was asked for, and initialisation warns of the pair. Cover:
+`CoveringTableIndexTests`, and `TableIndexIntegrationTests.CoveredForeignKey_HasNoIndexOfItsOwn_AndAnOldOneIsDroppedOnStart`
+on every provider.
+
 ### `ToListAsync` streamed, so every child and included query was a command of its own (December 2026)
 
 The guide promised that `Include` loads in the same round trip as the rows, and its own example

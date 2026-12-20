@@ -524,10 +524,10 @@ namespace TFM.Nucleus
                         : $"{where} is kept by {manyType.Name}.{name}, a {key.Type.Name}. The key holds the {Type.Name}'s ID: a Guid, a Guid? or a [LinkedObject] typed as {Type.Name}.",
                     Type);
             // Every load of the collection, every include and every refused delete filters on it.
-            if (!key.IsIndexed && !key.IsUnique)
+            if (!key.IsIndexed && !key.IsUnique && ((IObjectSchema)many).GetCoveringTableIndex(key) is null)
                 throw new ObjectSchemaException(
                     $"{where} is kept by {manyType.Name}.{name}, which is not indexed, so every load of the collection would scan {manyType.Name}'s table. " +
-                    "Mark it [DatabaseColumn(Indexed = true)].", Type);
+                    $"Mark it [DatabaseColumn(Indexed = true)], or make it the first key of a [TableIndex] on {manyType.Name}.", Type);
             return key;
         }
 
