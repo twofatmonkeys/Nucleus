@@ -470,6 +470,9 @@ namespace TFM.Nucleus
         /// </summary>
         private ICoreObject? ResolveLinkedObject(IPropertySchema link, Guid id)
         {
+            // Describing an object for a log runs its ToString() mid-save; a read here would query.
+            if (ObjectDescriber.IsDescribing && !(_properties.TryGetValue(link.Name, out var loaded) && loaded is ICoreObject))
+                throw new LinkReadWhileDescribingException(GetType(), link.Name);
             lock (_properties)
             {
                 if (_properties.TryGetValue(link.Name, out var held) && held is ICoreObject resolved)
@@ -623,23 +626,23 @@ namespace TFM.Nucleus
                 return;
             try
             {
-                var sb = new StringBuilder(IsNew ? $"Created {this}" : $"Updated {this}");
+                var sb = new StringBuilder(IsNew ? "Created " : "Updated ").Append(ObjectDescriber.Describe(this, logger));
                 if (!IsNew)
-                    sb.Append(_getChangeLogEntry());
+                    sb.Append(_getChangeLogEntry(logger));
                 logger.LogInformation(sb.ToString());
             }
             catch (Exception ex)
             {
-                logger?.LogError(ex, $"Error logging changes for {this}");
+                logger?.LogError(ex, $"Error logging changes for {ObjectDescriber.Fallback(this)}");
             }
         }
-        private string _getChangeLogEntry()
+        private string _getChangeLogEntry(ILogger? logger)
         {
             if (IsReadOnly || IsNew || !HasChangedProperties)
                 return "";
             var sb = new StringBuilder();
             foreach (var change in CollectPendingChanges(ignoreTypeSuppression: true))
-                sb.Append(", ").Append(change.ToString());
+                sb.Append(", ").Append(ObjectDescriber.Describe(change, this, logger));
             return sb.Append('.').ToString();
         }
 

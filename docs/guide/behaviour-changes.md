@@ -3,6 +3,19 @@
 What changed in behaviour, newest first, one section per piece of work. When upgrading, read down
 from the top until you reach a section you have already taken.
 
+## An object's name in a log is guarded
+
+- **A `ToString()` that throws no longer costs the save its object log entries.** It used to drop
+  every entry of the save, with one error logged. The object is now named by its type and ID
+  (`Keeper - {id}`), the other entries are kept, and a warning names the type once.
+- **A `ToString()` that reads an unloaded `[LinkedObject]` no longer runs a query mid-save.** While
+  an object is named for the object log or the `ILogger` audit summary, such a read is refused, and
+  the object is named by its type and ID, with a warning that says to read the ID with
+  `GetLinkedID`. Outside a log, the property loads as before.
+- The same holds for a changed value that holds an entity, which is named by its own `ToString()`.
+- **What to change:** where a warning names a type, make its `ToString()` read references with
+  `GetLinkedID` and do no I/O.
+
 ## References read without Include
 
 - **The rows of one load read a reference together.** The first read of a `[LinkedObject]` the

@@ -240,6 +240,11 @@ The [Relationships](relationships.md) page explains these; this is the list.
 | `[LinkWhenLogging]` | On a property holding another entity: each object log entry about this object is also linked to that entity, so the change shows in its history too. The link is made from the ID the property holds; the entity is never loaded for it. See [Linked objects](object-log.md#linked-objects). |
 | `[RetrieveOnDemand]` | On a child collection, makes it lazy (see [Relationship attributes](#relationship-attributes)). On any other property it has no effect. |
 
+Audit summaries and the object log name each object by its `ToString()` while the change is
+recorded, inside the save. An override must do no I/O and must not throw: read a reference in it
+with `GetLinkedID`, never through an unloaded property. One that fails is named by its type and ID
+instead, with a warning; see [How an object is named](object-log.md#how-an-object-is-named).
+
 ## The static API
 
 These members live on `CoreObject`. They forward to the runtime that `AddNucleusData()` publishes

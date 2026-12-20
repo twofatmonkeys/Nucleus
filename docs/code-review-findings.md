@@ -541,6 +541,24 @@ What the failure contract below ("A database failure was a bare Exception") does
 
 ## Fixed
 
+### An entity's ToString() ran inside the save, unguarded by the object log (December 2026)
+
+Found by a consumer trial. The object log names each object by its `ToString()`
+(`ObjectLogCapture.AddWrite`, `AddDeleted`, and each change's value), on the caller's thread while
+the change is recorded, which on a caller's context is inside its transaction. The writer's
+`Capture` caught a failure, so a throwing `ToString()` never failed the save, but it dropped every
+entry of that save. A `ToString()` that read a `[LinkedObject]` it had not loaded ran a synchronous
+query on a connection of its own mid-transaction, one per object saved without `Include`.
+`CoreObject.LogChanges` caught its own failure but logged it as an error and named the object by
+`ToString()` again in the message.
+
+`ObjectDescriber` now names an object and words each change for both logs. It runs `ToString()`
+under a thread-local scope in which `CoreObject.ResolveLinkedObject` refuses to load
+(`LinkReadWhileDescribingException`, internal, never reaching the application), falls back to the
+type and ID on any failure, and warns once per type, naming the reference and `GetLinkedID` when
+that was the cause. Cover: the `ObjectLogTests` on a throwing `ToString()`, one that reads an
+unloaded reference, one that reads a held one, and the `ILogger` summary.
+
 ### A reference read without Include was a query a row, silent, synchronous and unshared (December 2026)
 
 Found by a consumer trial: a page that read a `[LinkedObject]` on every row without `Include` sent

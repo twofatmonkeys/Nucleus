@@ -74,10 +74,10 @@ namespace TFM.Nucleus
         #region Capture
 
         IReadOnlyList<IObjectLogEntry>? IObjectLogSink.CaptureSave(IEnumerable<ICoreObject?> roots) =>
-            Capture(roots, static (entries, roots) => ObjectLogCapture.AddSave(entries, roots));
+            Capture((roots, _logger), static (entries, s) => ObjectLogCapture.AddSave(entries, s.roots, s._logger));
 
         IReadOnlyList<IObjectLogEntry>? IObjectLogSink.CaptureDeleted(IReadOnlyList<ICoreObject> objects) =>
-            Capture(objects, static (entries, objects) => ObjectLogCapture.AddDeleted(entries, objects));
+            Capture((objects, _logger), static (entries, s) => ObjectLogCapture.AddDeleted(entries, s.objects, s._logger));
 
         IReadOnlyList<IObjectLogEntry>? IObjectLogSink.CaptureDeleted(IObjectSchema schema, IReadOnlyList<Guid> ids, int affected) =>
             Capture((schema, ids, affected), static (entries, s) => ObjectLogCapture.AddDeleted(entries, s.schema, s.ids, s.affected));

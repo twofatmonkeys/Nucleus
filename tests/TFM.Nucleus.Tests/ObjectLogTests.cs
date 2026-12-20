@@ -88,6 +88,41 @@ namespace TFM.Nucleus.Tests
         public string? Text { get => GetValue<string>(); set => SetValue(value); }
     }
 
+    /// <summary>A ToString() that throws: the log names it by type and ID.</summary>
+    public class OlThrowingKeeper : CoreObject<OlThrowingKeeper>
+    {
+        [DatabaseColumn]
+        public string? Name { get => GetValue<string>(); set => SetValue(value); }
+
+        public override string ToString() => throw new InvalidOperationException("no name yet");
+    }
+
+    /// <summary>A ToString() that reads a reference: fine once it is loaded, refused while it is not.</summary>
+    public class OlNamingKeeper : CoreObject<OlNamingKeeper>
+    {
+        [DatabaseColumn]
+        public string? Name { get => GetValue<string>(); set => SetValue(value); }
+
+        [LinkedObject]
+        [DatabaseColumn]
+        public OlSanctuary? Sanctuary { get => GetValue<OlSanctuary>(); set => SetValue(value); }
+
+        public override string ToString() => $"{Name} of {Sanctuary?.Name}";
+    }
+
+    /// <summary>The same, for the ILogger summary, whose warning is reported once per type.</summary>
+    public class OlSummaryKeeper : CoreObject<OlSummaryKeeper>
+    {
+        [DatabaseColumn]
+        public string? Name { get => GetValue<string>(); set => SetValue(value); }
+
+        [LinkedObject]
+        [DatabaseColumn]
+        public OlSanctuary? Sanctuary { get => GetValue<OlSanctuary>(); set => SetValue(value); }
+
+        public override string ToString() => $"{Name} of {Sanctuary?.Name}";
+    }
+
     public class OlFeed : CoreChildObject<OlFeed, OlResident>
     {
         [DatabaseColumn]
@@ -366,6 +401,79 @@ namespace TFM.Nucleus.Tests
             Assert.Equal([feed.ID, resident.ID, enclosure.ID], LinkedIds(created));
             Assert.Equal(typeof(OlEnclosure).FullName, created.LinkedObjects.Single(l => l.LinkedObjectID == enclosure.ID).LinkedObjectType);
             Assert.DoesNotContain(entries, e => e.ObjectID == unchanged.ID);
+        }
+
+        [Fact]
+        public void A_ToStringThatThrows_IsNamedByTypeAndID_TheOtherEntriesKept_AndReportedOnce()
+        {
+            var logger = new RecordingLogger();
+            var writer = NewWriter(out _, logger: logger);
+            var throwing = Stored(new OlThrowingKeeper { Name = "a" });
+            throwing.Name = "b";
+            var other = Stored(new OlSanctuary { Name = "Canopy" });
+            other.Name = "Big Canopy";
+
+            var entries = Capture(writer, throwing, other);
+            Capture(writer, throwing);
+
+            Assert.Equal(2, entries.Count);
+            Assert.Equal($"Updated OlThrowingKeeper - {throwing.ID}, updated Name from a.", entries.Single(e => e.ObjectID == throwing.ID).Entry);
+            Assert.Equal($"Updated {other}, updated Name from Canopy.", entries.Single(e => e.ObjectID == other.ID).Entry);
+            var warning = Assert.Single(logger.Entries, e => e.Level == LogLevel.Warning);
+            Assert.Contains("OlThrowingKeeper", warning.Message);
+            Assert.Contains("no name yet", warning.Message);
+        }
+
+        [Fact]
+        public void A_ToStringThatReadsAnUnloadedReference_ReadsNothing_AndIsNamedByTypeAndID()
+        {
+            var logger = new RecordingLogger();
+            var writer = NewWriter(out _, logger: logger);
+            var keeper = Stored(new OlNamingKeeper { Name = "Mavis" });
+            ((ICoreObject)keeper).BindValue(nameof(OlNamingKeeper.Sanctuary), Guid.NewGuid());
+            var loader = new CountingLoader();
+            ((ICoreObject)keeper).BindLinkedObjectLoader(loader);
+            keeper.Name = "Mavis Jones";
+
+            var entry = Assert.Single(Capture(writer, keeper));
+
+            Assert.Equal(0, loader.Calls);
+            Assert.StartsWith($"Updated OlNamingKeeper - {keeper.ID},", entry.Entry);
+            var warning = Assert.Single(logger.Entries, e => e.Level == LogLevel.Warning);
+            Assert.Contains("OlNamingKeeper.Sanctuary", warning.Message);
+            Assert.Contains("GetLinkedID", warning.Message);
+            // Outside the log the reference still loads as it always did.
+            Assert.Null(keeper.Sanctuary);
+            Assert.Equal(1, loader.Calls);
+        }
+
+        [Fact]
+        public void A_ToStringThatReadsAHeldReference_IsUsed()
+        {
+            var writer = NewWriter(out _);
+            var keeper = new OlNamingKeeper { Name = "Mavis", Sanctuary = new OlSanctuary { Name = "Canopy" } };
+
+            var entry = Assert.Single(Capture(writer, keeper), e => e.ObjectID == keeper.ID);
+
+            Assert.Equal("Created Mavis of Canopy.", entry.Entry);
+        }
+
+        [Fact]
+        public void The_ILoggerSummary_IsGuardedTheSameWay()
+        {
+            var logger = new RecordingLogger();
+            var keeper = Stored(new OlSummaryKeeper { Name = "Mavis" });
+            ((ICoreObject)keeper).BindValue(nameof(OlSummaryKeeper.Sanctuary), Guid.NewGuid());
+            var loader = new CountingLoader();
+            ((ICoreObject)keeper).BindLinkedObjectLoader(loader);
+            keeper.Name = "Mavis Jones";
+
+            ((ICoreObject)keeper).CommitChanges(logger);
+
+            Assert.Equal(0, loader.Calls);
+            Assert.Contains(logger.Entries, e => e.Level == LogLevel.Information && e.Message.StartsWith($"Updated OlSummaryKeeper - {keeper.ID}, updated Name from Mavis"));
+            Assert.Contains(logger.Entries, e => e.Level == LogLevel.Warning && e.Message.Contains("OlSummaryKeeper.Sanctuary"));
+            Assert.DoesNotContain(logger.Entries, e => e.Level == LogLevel.Error);
         }
 
         [Fact]
