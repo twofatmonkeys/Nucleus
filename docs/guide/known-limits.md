@@ -14,9 +14,6 @@ limits by design, described here.
 - **`ColumnDataType.Binary` and `LargeBinary` fail the schema build.** They are in the enum but no
   provider maps them; a `byte[]` property with no `DataType` is a binary column.
 
-- **`EnableAuditLogging = false` does not silence the change summaries.** They are still written,
-  at Information, under the `ObjectDataManager` category rather than the entity's. Filter that
-  category in the host's logging configuration until it is fixed.
 - **The parameterless `AddNucleus()` makes the schema writable.** `ReadOnlySchema` is `true` by
   default, but that overload sets it `false`, so the shortest registration creates and updates
   tables. Use `AddNucleus(o => o.ReadOnlySchema = true)` where the schema must not change.

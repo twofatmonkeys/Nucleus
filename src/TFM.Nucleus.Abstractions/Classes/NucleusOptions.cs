@@ -19,10 +19,21 @@ namespace TFM.Nucleus
         /// </summary>
         public string? AppVersion { get; set; }
 
-        /// <summary>Write entity change summaries ("Updated X from A to B") to the host's logging pipeline on save/delete.</summary>
+        /// <summary>
+        /// Where the application-level change summaries ("Updated Name from A to B", written to the
+        /// host's <c>ILogger</c> when a save commits) go. True: to a category named for each entity
+        /// type, at <see cref="AuditLogLevel"/>, so a host can route or filter them per type. False:
+        /// under the <c>ObjectDataManager</c> category, at Information. They are written either way;
+        /// to silence them, filter the category in the host's logging configuration. This is not the
+        /// object log, the persisted history in <c>tbl_ObjectLog</c>, which
+        /// <see cref="EnableObjectLog"/> turns on and off.
+        /// </summary>
         public bool EnableAuditLogging { get; set; } = true;
 
-        /// <summary>The level entity change summaries are written at (category = entity type full name).</summary>
+        /// <summary>
+        /// The level the change summaries are written at under <see cref="EnableAuditLogging"/>, in
+        /// each entity type's own category (its full name). Errors keep their level.
+        /// </summary>
         public LogLevel AuditLogLevel { get; set; } = LogLevel.Information;
 
         /// <summary>

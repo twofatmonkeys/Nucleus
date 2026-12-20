@@ -142,8 +142,10 @@ namespace TFM.Nucleus.Data
         }
 
         /// <summary>
-        /// The audit logger for an entity type (category = the entity's full name), writing at the
-        /// configured AuditLogLevel. Null when audit logging is off or no logger factory is wired.
+        /// The logger an entity type's change summaries go to: with <see cref="NucleusOptions.EnableAuditLogging"/>
+        /// on and a logger factory wired, one in the entity's own category (its full name), writing at
+        /// <see cref="NucleusOptions.AuditLogLevel"/>; otherwise the manager's own logger, at Information.
+        /// Null only when the manager has no logger at all.
         /// </summary>
         private ILogger? AuditLoggerFor(Type entityType)
         {

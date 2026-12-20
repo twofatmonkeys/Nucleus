@@ -13,10 +13,11 @@ noted otherwise. Everything under "Open" is still true of the code.
 A review of the guide against the code before the release found these in the code, not the pages.
 Each that changes what a consumer writes is in the guide's known limits.
 
-- **`NucleusOptions.EnableAuditLogging = false` does not silence the summaries.**
-  `ObjectDataManager.AuditLoggerFor` returns the manager's own logger instead of null when the
-  option is off, against its own comment, so `CoreObject.LogChanges` still writes "Created" and
-  "Updated" at Information, under the manager's category. No test sets the option.
+- **`NucleusOptions.EnableAuditLogging = false` still writes the summaries: by design.** The option
+  routes the application-level change summaries, per entity category at `AuditLogLevel` when on
+  and under the manager's category at Information when off; it never silenced them, and the object
+  log is `EnableObjectLog`. The XML on both options, `ObjectDataManager.AuditLoggerFor`'s comment
+  (which said null when off) and the getting-started options table now say so.
 - **`ColumnDataType.Binary` and `LargeBinary` fail the schema build.** `ColumnSchema.IntentOf`
   maps only `NotSpecified`, `Date`, `Integer` and `Unicode`; the other two throw "Unknown property
   type". Either map them or mark them obsolete.
