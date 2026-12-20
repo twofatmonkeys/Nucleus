@@ -26,6 +26,9 @@ namespace TFM.Nucleus
         public IPropertySchema? ParentObjectProperty { get; }
         public bool HasLinkedObjects { get; }
         public bool HasNucleusChildCollections { get; }
+
+        /// <summary>True when the type has an enum property stored as its name (<c>EnumAsText</c>), so a loaded text value may be an enum's.</summary>
+        public bool HasEnumsStoredAsText => false;
         public bool SuppressLogging { get; }
 
         /// <summary>
@@ -107,6 +110,38 @@ namespace TFM.Nucleus
         /// </summary>
         public IPropertySchema GetLinkedCollectionKey(IPropertySchema collection) =>
             throw new NotSupportedException($"{GetType().Name} has no linked collections.");
+
+        /// <summary>
+        /// The name of the first <c>[TableIndex]</c> on the type (by name) that serves a lookup by
+        /// <paramref name="property"/> alone, or null when none does. An index serves it when the
+        /// property is its first key and it is not a unique index of several keys: a unique index
+        /// covers only rows whose keys are all set where the engine filters it, so a lookup by the
+        /// first key alone cannot use it. A column such an index covers needs no index of its own:
+        /// a foreign key or a child's parent column gets none, and a linked collection's key counts
+        /// as indexed.
+        /// </summary>
+        public string? GetCoveringTableIndex(IPropertySchema property)
+        {
+            ArgumentNullException.ThrowIfNull(property);
+            string? covering = null;
+            foreach (var index in DeclaredTableIndexes(Type))
+                if (index.Keys.Length > 0
+                    && index.Keys[0] == property.Name
+                    && (!index.Unique || index.Keys.Length == 1)
+                    && (covering is null || string.CompareOrdinal(index.Name, covering) < 0))
+                    covering = index.Name;
+            return covering;
+        }
+
+        /// <summary>
+        /// A type's [TableIndex] declarations, inherited ones included, read once per type: every
+        /// column of every table schema built asks, and reading attributes allocates them anew.
+        /// </summary>
+        private static TFM.Nucleus.Data.TableIndexAttribute[] DeclaredTableIndexes(Type type) =>
+            _declaredTableIndexes.GetOrAdd(type, static t =>
+                (TFM.Nucleus.Data.TableIndexAttribute[])t.GetCustomAttributes(typeof(TFM.Nucleus.Data.TableIndexAttribute), inherit: true));
+
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, TFM.Nucleus.Data.TableIndexAttribute[]> _declaredTableIndexes = new();
 
         public Task<IDictionary> Extract(DbDataReader reader, CancellationToken token);
 

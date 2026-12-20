@@ -283,7 +283,7 @@ namespace TFM.Nucleus.Data
             if (value.GetType() == target || target.IsInstanceOfType(value))
                 return (TValue)value;
             if (target.IsEnum)
-                return (TValue)Enum.ToObject(target, value);
+                return value is string text ? (TValue)EnumText.Parse(target, text, $"The value '{name}'") : (TValue)Enum.ToObject(target, value);
             return (TValue)Convert.ChangeType(value, target, CultureInfo.InvariantCulture);
         }
 

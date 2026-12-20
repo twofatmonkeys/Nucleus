@@ -12,6 +12,32 @@ namespace TFM.Nucleus.IntegrationTests
     {
         private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
+        [Fact]
+        public async Task AnExcludedCollection_LoadsThroughTheManagerThatLoadedItsParent()
+        {
+            var manager = fixture.RequireManager();
+            var name = $"cs-{Guid.NewGuid():N}";
+            var roster = new IntRoster { Name = name };
+            roster.Lines.Add(new IntRosterLine { Code = $"{name}-a", Hours = 4 });
+            roster.Lines.Add(new IntRosterLine { Code = $"{name}-b", Hours = 6 });
+            await manager.SaveAsync(roster, Ct);
+            try
+            {
+                // The test stack publishes no ambient runtime, so only the parent's manager can serve this.
+                var loaded = await manager.LoadByIDAsync<IntRoster>(roster.ID, new LoadOptions { Exclude = [nameof(IntRoster.Lines)] }, Ct);
+                Assert.False(loaded!.Lines.IsLoaded);
+
+                await loaded.Lines.LoadAsync(Ct);
+
+                Assert.True(loaded.Lines.IsLoaded);
+                Assert.Equal([$"{name}-a", $"{name}-b"], loaded.Lines.Select(l => l.Code).Order());
+            }
+            finally
+            {
+                await manager.DeleteWhereAsync<IntRoster>(r => r.Name == name, Ct);
+            }
+        }
+
         private static string Tag(string prefix) => $"{prefix}-{Guid.NewGuid():N}";
 
         public enum SavePath

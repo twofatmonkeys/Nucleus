@@ -10,7 +10,7 @@
     <PackageId>TFM.Nucleus</PackageId>
     <Title>TFM.Nucleus</Title>
     <RootNamespace>TFM.Nucleus</RootNamespace>
-    <Description>The Nucleus ORM core: CoreObject entity base classes, attribute-driven schema reflection with IL-emitted materializers, change tracking, the static convenience API (LoadByID, LoadWhere, Save), NucleusLoggerProvider and DI registration via AddNucleus and AddNucleusLogging.</Description>
+    <Description>The Nucleus ORM core: CoreObject entity base classes, attribute-driven schema reflection with IL-emitted materialisers, change tracking, the static convenience API (LoadByID, LoadWhere, Save), NucleusLoggerProvider and DI registration via AddNucleus and AddNucleusLogging.</Description>
     <PackageTags>tfm;nucleus;orm;entity;change-tracking;dependency-injection</PackageTags>
   </PropertyGroup>
 
@@ -26,6 +26,16 @@
 
   <ItemGroup>
     <ProjectReference Include="..\TFM.Nucleus.Abstractions\TFM.Nucleus.Abstractions.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The modelling analyzer ships in this package, so every project that declares entities runs
+         it. Built with this project, not referenced by it, and packed where a compiler loads
+         analyzers from. A deviation from "a csproj carries identity and dependencies", recorded in
+         AGENTS.md. -->
+    <ProjectReference Include="..\..\analyzers\TFM.Nucleus.Analyzers\TFM.Nucleus.Analyzers.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <None Include="..\..\analyzers\TFM.Nucleus.Analyzers\bin\$(Configuration)\netstandard2.0\TFM.Nucleus.Analyzers.dll"
+          Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
   </ItemGroup>
 
   <ItemGroup>

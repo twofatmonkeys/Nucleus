@@ -30,6 +30,11 @@ namespace TFM.Nucleus.Data.SQLite
 
         public bool ColumnMatches(ColumnSchema column, CatalogColumn existing) => SqliteTypes.Matches(column, existing);
 
+        // SQLite's own rule for a declared type with text affinity.
+        public bool? HoldsText(CatalogColumn existing) =>
+            existing.TypeName is { } name && (name.Contains("CHAR", StringComparison.OrdinalIgnoreCase)
+                || name.Contains("CLOB", StringComparison.OrdinalIgnoreCase) || name.Contains("TEXT", StringComparison.OrdinalIgnoreCase));
+
         public bool SupportsIncludedColumns => false;
 
         public bool SupportsForeignKeys => true;

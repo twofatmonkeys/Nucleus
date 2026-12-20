@@ -19,7 +19,7 @@ using TFM.Nucleus.Data.Schema;
 
 namespace TFM.Nucleus.Data
 {
-    public class ObjectDataManager : IObjectDataManager, INucleusRuntime, ILinkedObjectLoader
+    public class ObjectDataManager : IObjectDataManager, INucleusRuntime, ILinkedObjectLoader, ILinkReadGuarded
     {
         private readonly IDataProviderRegistry _registry;
         private readonly IObjectSchemaProvider _objectSchema;
@@ -27,6 +27,7 @@ namespace TFM.Nucleus.Data
         private readonly ILoggerFactory? _loggerFactory;
         private readonly NucleusOptions _options;
         private readonly ConcurrentDictionary<Type, ILogger?> _auditLoggers = [];
+        private readonly LinkReadGuard _linkReads;
 
         public ObjectDataManager(IDataProviderRegistry registry, IObjectSchemaProvider objectSchema,
             ILogger<ObjectDataManager>? logger = null, ILoggerFactory? loggerFactory = null, NucleusOptions? options = null,
@@ -37,6 +38,7 @@ namespace TFM.Nucleus.Data
             _logger = logger;
             _loggerFactory = loggerFactory;
             _options = options ?? new NucleusOptions();
+            _linkReads = new LinkReadGuard(_options.LazyLinkReads, logger);
             Cache = cache ?? new NucleusCache();
             // A failed background refresh is reported here. A cache another manager already gave
             // its logger keeps it.
@@ -140,8 +142,10 @@ namespace TFM.Nucleus.Data
         }
 
         /// <summary>
-        /// The audit logger for an entity type (category = the entity's full name), writing at the
-        /// configured AuditLogLevel. Null when audit logging is off or no logger factory is wired.
+        /// The logger an entity type's change summaries go to: with <see cref="NucleusOptions.EnableAuditLogging"/>
+        /// on and a logger factory wired, one in the entity's own category (its full name), writing at
+        /// <see cref="NucleusOptions.AuditLogLevel"/>; otherwise the manager's own logger, at Information.
+        /// Null only when the manager has no logger at all.
         /// </summary>
         private ILogger? AuditLoggerFor(Type entityType)
         {
@@ -190,6 +194,8 @@ namespace TFM.Nucleus.Data
             private Dictionary<ILogger, HeldLogger>? _loggers;
             // The object log entries of the work, queued only once it commits.
             private List<IObjectLogEntry>? _logEntries;
+
+            public LinkReadGuard? LinkReads => manager._linkReads;
 
             public void Saving(IEnumerable<ICoreObject?> objects)
             {
@@ -1081,6 +1087,92 @@ namespace TFM.Nucleus.Data
                     .MakeGenericMethod(t));
             return (ICoreObject?)load.Invoke(this, BindingFlags.DoNotWrapExceptions, binder: null, [id], culture: null);
         }
+
+        private static readonly ConcurrentDictionary<Type, MethodInfo> _linkedObjectsLoads = [];
+        private static readonly ConcurrentDictionary<Type, MethodInfo> _linkedObjectsLoadsAsync = [];
+
+        LinkReadGuard? ILinkReadGuarded.LinkReads => _linkReads;
+
+        /// <summary>A [Cacheable] type's references are read from its cache, so reading them lazily costs no query.</summary>
+        bool ILinkReadGuarded.AnswersFromMemory(Type type) => _objectSchema.Get(type) is { IsCacheable: true };
+
+        /// <summary>
+        /// Loads the entities several rows this manager loaded refer to, in one load routed to the
+        /// provider that stores the type (<c>ids.Contains(x.ID)</c>), or from the cache for a
+        /// [Cacheable] type. A row soft deleted or gone is left out.
+        /// </summary>
+        IReadOnlyDictionary<Guid, ICoreObject> ILinkedObjectLoader.LoadLinkedObjects(Type type, IReadOnlyCollection<Guid> ids)
+        {
+            ArgumentNullException.ThrowIfNull(type);
+            ArgumentNullException.ThrowIfNull(ids);
+            var load = _linkedObjectsLoads.GetOrAdd(type, static t =>
+                typeof(ObjectDataManager).GetMethod(nameof(LoadLinkedObjectsOf), BindingFlags.NonPublic | BindingFlags.Instance)!.MakeGenericMethod(t));
+            return (IReadOnlyDictionary<Guid, ICoreObject>)load.Invoke(this, BindingFlags.DoNotWrapExceptions, binder: null, [ids], culture: null)!;
+        }
+
+        /// <inheritdoc cref="ILinkedObjectLoader.LoadLinkedObjects"/>
+        Task<IReadOnlyDictionary<Guid, ICoreObject>> ILinkedObjectLoader.LoadLinkedObjectsAsync(Type type, IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken)
+        {
+            ArgumentNullException.ThrowIfNull(type);
+            ArgumentNullException.ThrowIfNull(ids);
+            var load = _linkedObjectsLoadsAsync.GetOrAdd(type, static t =>
+                typeof(ObjectDataManager).GetMethod(nameof(LoadLinkedObjectsOfAsync), BindingFlags.NonPublic | BindingFlags.Instance)!.MakeGenericMethod(t));
+            return (Task<IReadOnlyDictionary<Guid, ICoreObject>>)load.Invoke(this, BindingFlags.DoNotWrapExceptions, binder: null, [ids, cancellationToken], culture: null)!;
+        }
+
+        private IReadOnlyDictionary<Guid, ICoreObject> LoadLinkedObjectsOf<T>(IReadOnlyCollection<Guid> ids) where T : ICoreObject<T>, new()
+        {
+            var keys = DistinctIds(ids);
+            var found = new Dictionary<Guid, ICoreObject>(keys.Count);
+            if (keys.Count == 0)
+                return found;
+            if (AnswersFromCache<T>([], [], false, out var schema))
+            {
+                foreach (var id in keys)
+                    if (FromCache<T>(schema, id) is { } cached)
+                        found[id] = cached;
+                return found;
+            }
+            var rows = LoadCore<T>(ByIdsPredicate<T>(keys), [], [], false);
+            foreach (var row in rows)
+                found[row.ID] = row;
+            // Holds the load's collection, which the entities' own batch finds them through.
+            return new LoadedEntities(found, rows);
+        }
+
+        private async Task<IReadOnlyDictionary<Guid, ICoreObject>> LoadLinkedObjectsOfAsync<T>(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken)
+            where T : ICoreObject<T>, new()
+        {
+            var keys = DistinctIds(ids);
+            var found = new Dictionary<Guid, ICoreObject>(keys.Count);
+            if (keys.Count == 0)
+                return found;
+            if (AnswersFromCache<T>([], [], false, out var schema))
+            {
+                foreach (var id in keys)
+                    if (await FromCacheAsync<T>(schema, id, cancellationToken).ConfigureAwait(false) is { } cached)
+                        found[id] = cached;
+                return found;
+            }
+            var rows = await LoadCoreAsync<T>(ByIdsPredicate<T>(keys), [], [], false, cancellationToken).ConfigureAwait(false);
+            foreach (var row in rows)
+                found[row.ID] = row;
+            return new LoadedEntities(found, rows);
+        }
+
+        private static List<Guid> DistinctIds(IReadOnlyCollection<Guid> ids)
+        {
+            var keys = new HashSet<Guid>(ids);
+            keys.Remove(Guid.Empty);
+            return [.. keys];
+        }
+
+        /// <summary><c>x =&gt; ids.Contains(x.ID)</c>, as the body a load translates.</summary>
+        private static Expression ByIdsPredicate<T>(List<Guid> ids) where T : ICoreObject<T>, new() =>
+            Expression.Call(
+                Expression.Constant(ids),
+                typeof(List<Guid>).GetMethod(nameof(List<Guid>.Contains), [typeof(Guid)])!,
+                Expression.Property(Expression.Parameter(typeof(T), "x"), nameof(ICoreObject.ID)));
 
         /// <summary>
         /// Loads the members of a linked collection of an object this manager loaded, the first time

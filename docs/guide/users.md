@@ -4,7 +4,7 @@ Nucleus does not sign anyone in. It defines what a user is and how to ask who is
 that a library built on Nucleus (settings kept per user, an audit trail) can say *who* without
 knowing how the application authenticates.
 
-Both types are in `TFM.Nucleus.Abstractions`, namespace `TFM.Nucleus`.
+These types are in `TFM.Nucleus.Abstractions`, namespace `TFM.Nucleus`.
 
 | Type | What it is |
 |---|---|
@@ -22,7 +22,8 @@ no implementation.
 `UserProviderNotRegisteredException` when no `IUserProvider` is registered, because nothing
 Nucleus records could then say who made a change. Resolving it is usually the first thing a host
 does at startup, so the application refuses to start. The check looks for the registration without
-resolving it, so a provider registered after `AddNucleusData()`, or one registered as scoped, counts.
+resolving it, so a provider registered after `AddNucleusData()`, or one registered as scoped, counts,
+though the object log cannot use a scoped one (see below).
 It applies whether or not the [object log](object-log.md) is on. An application with nobody to name,
 such as a background service or a tool, starts without one by saying so:
 
@@ -80,6 +81,8 @@ and throws `UserRequiredException`. Let it propagate: the response is already th
 application, the current request's remote address and `User-Agent` header. They belong to the user
 `Get()` and `GetRequiredAsync` return. A user `GetAsync` looks up by ID is not connected to
 anything, and has neither. Both default to null, so an implementation without them still compiles.
+The object log keeps the signed-in user's `IpAddress` on each entry, a personal detail an
+application must allow for in what it keeps; it does not keep the `UserAgent`.
 
 Register the provider as a singleton, reading the request through `IHttpContextAccessor` in a web
 application: a singleton such as the [object log](object-log.md#who-made-the-change) cannot reach a

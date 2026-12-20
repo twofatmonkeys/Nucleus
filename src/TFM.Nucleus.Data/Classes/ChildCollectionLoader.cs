@@ -38,7 +38,7 @@ namespace TFM.Nucleus.Data
             linkLoader ??= new ProviderLinkedObjectLoader(provider);
             var children = KeyedRowLoader.Rows(provider, collection.ChildType, ParentPropertyOf(collection), collection.ParentObject.ID, linkLoader);
             collection.AttachLoaded(children);
-            KeyedRowLoader.CompleteTaken(collection.ChildObjects, children, linkLoader);
+            KeyedRowLoader.CompleteTaken(collection.ChildObjects, collection as System.Collections.IEnumerable ?? collection.ChildObjects, children, linkLoader);
         }
 
         /// <inheritdoc cref="Load(IDataProvider, INucleusChildCollection)"/>
@@ -57,7 +57,7 @@ namespace TFM.Nucleus.Data
             var children = await KeyedRowLoader.RowsAsync(provider, collection.ChildType, ParentPropertyOf(collection), collection.ParentObject.ID,
                 linkLoader, token).ConfigureAwait(false);
             collection.AttachLoaded(children);
-            KeyedRowLoader.CompleteTaken(collection.ChildObjects, children, linkLoader);
+            KeyedRowLoader.CompleteTaken(collection.ChildObjects, collection as System.Collections.IEnumerable ?? collection.ChildObjects, children, linkLoader);
         }
 
         /// <summary>The child type's parent property, the key its rows are read by.</summary>

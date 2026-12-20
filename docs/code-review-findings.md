@@ -8,6 +8,25 @@ noted otherwise. Everything under "Open" is still true of the code.
 
 ## Open
 
+### Found by the final documentation review (December 2026)
+
+A review of the guide against the code before the release found these in the code, not the pages.
+Each that changes what a consumer writes is in the guide's known limits.
+
+- **`NucleusOptions.EnableAuditLogging = false` still writes the summaries: by design.** The option
+  routes the application-level change summaries, per entity category at `AuditLogLevel` when on
+  and under the manager's category at Information when off; it never silenced them, and the object
+  log is `EnableObjectLog`. The XML on both options, `ObjectDataManager.AuditLoggerFor`'s comment
+  (which said null when off) and the getting-started options table now say so.
+- **A test stack's manager logged nothing: fixed.** `NucleusTestDatabase` now builds it with the
+  stack's logger, logger factory and registered `NucleusOptions`, so its warnings reach
+  `NucleusTestStack.Log` (`LinkedObjectBatchIntegrationTests.ATestStacksManager_LogsTheWarningToTheStack`).
+  It still keeps no object log, and a test that needs other options builds its own container.
+- **A predicate term that does not translate is wrapped.** `ExpressionParser.ParseExpressionToQuery`
+  rethrows every failure as `InvalidOperationException("Failed to parse expression to query")`,
+  with the `NotSupportedException` naming the term as its inner exception. The querying guide now
+  says so; unwrapping it would let a caller catch the specific failure.
+
 ### Limits by design that a consumer must allow for (November 2026)
 
 Not defects, but each changes what a consumer writes, so each is in the guide's known limits and
@@ -16,15 +35,16 @@ recorded here so that page's list and this one agree.
 - **A child context shares its root's connection.** A tree is one transaction on one connection,
   so its contexts cannot run commands concurrently.
 - **A deferred read runs outside the caller's transaction.** The first read of a lazy collection,
-  a linked collection or a linked object, and `LoadAsync()`, run on a context of their own
+  a linked collection or a linked object, `LoadAsync()` and `LoadLinkAsync`, run on a context of their own
   (`KeyedRowLoader`), bound to the provider and not to the context that loaded the object, because
   that context may be gone by then. They do not see the caller's uncommitted rows and take a
   connection of their own. On SQL Server without READ_COMMITTED_SNAPSHOT, a read of rows the
   caller's own open transaction wrote waits for it until `StatementTimeoutSeconds`, because the
   engine sees no deadlock: the caller's session waits on nothing in the database. Cover:
   `ChildModelIntegrationTests.ALazyRead_RunsOutsideTheCallersTransaction`, on every provider. That
-  a collection's first read is synchronous is not a limit: the caller chooses `Include`,
-  `LoadAsync()` or the implicit read, and a property cannot be awaited.
+  a collection's or a reference's first read through its property is synchronous is not a defect:
+  the caller chooses `Include`, `LoadAsync()` or `LoadLinkAsync`, or the implicit read, and a
+  property cannot be awaited. The guide's known limits say so for references, so a consumer reads it.
 - **A transactional context cannot join a `TransactionScope`.** No connection enlists, so it is
   refused with `AmbientTransaction` (see "A provider held two connection pools" under Fixed).
 - **SQL Server's notification listener is one connection outside `MaxConnectionPoolSize`.** The
@@ -360,18 +380,9 @@ rewritten (see "Saving a parent rewrote every loaded child" under Fixed).
   here: the members are saved with the one, because a one and its members are recorded in
   one transaction; and a delete is always refused, with no cascade, since the members outlive
   any one use of them. Open, and in the guide's known limits: the refusal is a check in the delete's
-  transaction, not a foreign key, so a member inserted concurrently is not seen; and the one must be
-  a root, because a parent's cascade deletes children without loading them. Cover:
+  transaction, so with foreign keys off a member inserted concurrently is not seen (the key a
+  `[LinkedBy]` collection names now stops it otherwise); and the one must be a root, because a parent's cascade deletes children without loading them. Cover:
   `LinkedCollectionTests` and `LinkedCollectionIntegrationTests` on every provider.
-
-### A linked object's first read is synchronous (November 2026)
-
-The first read of a `[LinkedObject]` is synchronous, on a connection of its own, and there is no
-asynchronous form for a reference. A lazy or linked collection's first read is synchronous too,
-but it has `LoadAsync()`, so for a collection that is the caller's choice. Rows
-that read the same reference without `Include` each load their own instance, unless the type is
-`[Cacheable]` and the manager loaded the rows, which answers from the cache. Listed in the guide's
-known limits. Found with the linked object read (see Fixed).
 
 ### On SQL Server, reads wait behind saves (November 2026)
 
@@ -549,6 +560,177 @@ What the failure contract below ("A database failure was a bare Exception") does
   `StatementTimeoutSeconds` and `SchemaCommandTimeoutSeconds`.
 
 ## Fixed
+
+### A row of a load kept the load's other rows alive (December 2026)
+
+Found by the final documentation review: every row of a load held its `LinkLoadBatch`, and the
+batch held the load's rows strongly until a reference was read and then by type until every
+reference of the type had been, so keeping one row of a large load kept them all. Speed came
+first, then size, so the batch now costs one `WeakReference` to the load's container at load and
+nothing else until a reference is read: it then walks the load once, records the unloaded IDs per
+type and property, and keeps no row. The container is one the caller keeps: the load's own
+collection, the collection a lazy or linked collection's rows were read into, or, for the entities
+a batched read loads, a `LoadedEntities` result the asking batch holds, so references they hold in
+turn still batch. When the container is gone (a `LoadByID` hands back the row), the walk starts
+from the root the reading row belongs to. The alternative, a snapshot of the IDs at every load, was
+not built: it would cost every load, read or not. Cover: the memory tests in
+`LinkedObjectBatchTests`, which let a load go and check a kept row does not keep the others. Read
+suites: every scenario within its baseline; "children by parent x20", a load of standalone
+children whose parent reads batch, rose 0.2% to 0.6% (about 40 bytes a load, the weak reference).
+
+### A child collection's `LoadAsync()` went through the ambient runtime (December 2026)
+
+Found by the final documentation review: `NucleusChildCollection.LoadAsync` called
+`NucleusRuntime.Current`, and a lazy collection marked without a loader fell back to it, while a
+linked collection and a lazy collection's ordinary read went through the stack that loaded the
+parent. In a process with more than one manager it could read from the wrong database.
+`ILinkedObjectLoader` now carries `LoadChildCollection` and `LoadChildCollectionAsync` (the
+manager's existing members implement them; `ProviderLinkedObjectLoader` and `LinkLoadBatch` too),
+`ChildGraphBinder` binds the loader to every loaded object with child collections, and the
+collection loads through its parent's loader, or throws when the parent was not loaded through a
+manager or context. `IObjectDataManager.LoadChildCollectionAsync` still loads any collection.
+Cover: `ChildCollectionStackTests`, and
+`ChildModelIntegrationTests.AnExcludedCollection_LoadsThroughTheManagerThatLoadedItsParent` on
+every provider, whose stacks publish no ambient runtime.
+
+### `ColumnDataType.Binary` and `LargeBinary` failed the schema build (December 2026)
+
+Found by the final documentation review: `ColumnSchema.IntentOf` mapped only `NotSpecified`,
+`Date`, `Integer` and `Unicode`, so either value threw "Unknown property type". Both now map to the
+binary intent every provider already writes. `Binary` is bounded, `varbinary(8000)` unless a length
+is given (`ColumnSchema.DefaultBoundedBinaryLength`); `LargeBinary` is unlimited whatever length is
+given. Both are refused on a property that is not `byte[]`, and `ExternalStorage` is refused on a
+bounded `Binary`, because SQL Server keeps externally stored bytes in FILESTREAM, which needs
+`varbinary(max)`. PostgreSQL's `bytea` and SQLite's `BLOB` have no length. Cover:
+`BinaryColumnTests`, and `BinaryColumnIntegrationTests` on every provider.
+
+### An enum could only be stored as its number (December 2026)
+
+Found by a consumer trial: a data layer whose tables store kinds as text (`'Bank'`, `'Card'`),
+shared with other applications, could not use an enum property on them, and moving one to an enum
+meant a new integer column filled by hand. `ColumnSchema` mapped every enum to an integer column,
+and the bind, the query parser and every engine's binding took an enum to be its number.
+
+`[DatabaseColumn(EnumAsText = true)]` stores the member's name. The rule is in one place,
+`EnumText` (Abstractions): a value is written as its declared name, and a stored name is read
+ignoring case and spaces, while a number or an unknown name fails the read rather than becoming
+whatever member it happens to match. `ColumnSchema` makes the column text (50 characters, or the
+longest name in steps of 50) with `string` as its CLR type, so every write path, the bulk engines
+included, writes the name from `GetClrValue`. The parser binds a term by its column
+(`ColumnSchema.ToStoredValue`), because the compiler leaves `x.Kind == Kind.Card` as a number:
+equality and lists compare names, and an order comparison is refused because names do not order as
+values. `CoreObject.CoerceBoundValue` parses a name only on a type that has such a column
+(`IObjectSchema.HasEnumsStoredAsText`), so other string columns pay one flag test. A rebuild that
+would cast a column between a number and a name is refused before it runs
+(`ISchemaDialect.HoldsText`, `TableSchema.EnumStorageChanged`). Cover: `EnumAsTextTests`, and
+`EnumAsTextIntegrationTests` on every provider, including a 900-row batch and the refused change.
+
+The first version looked up each query term's column and kept an enum type and two flags on every
+`ColumnSchema`: "parse predicate x200" rose 0.9% and "delete removed build 50" 0.3% (8 bytes a
+column on every table schema built). The parser now asks the type first
+(`HasEnumsStoredAsText`), `ColumnSchema.EnumType` and `EnumAsText` are read from the declaration
+when asked, and the storage mark is one field per table: both are back at their baselines (0.0%,
+and 16 bytes a run, the table's one field), and every read suite is unchanged.
+
+### The modelling rules did not reach the code that uses Nucleus (December 2026)
+
+Found by a consumer trial. The rules for consumers (include every reference a listing reads, never
+keep a raw `Guid` beside a reference, use linked collections rather than lists loaded by hand)
+were in this repo's AGENTS.md only; no package carried them, and a consumer's own instructions
+could only point at a repo its developers might not open. Its data layer had 73 `Guid ...Id`
+properties against 3 references, and five new entities were written with raw IDs in one commit.
+
+The rules are now a guide page, `docs\guide\modelling.md`, the one source (AGENTS.md points at it),
+which every package packs as `docs/modelling.md`, and the README lists them in short. The two a
+compiler can see are an analyzer packed into `TFM.Nucleus` (`analyzers\TFM.Nucleus.Analyzers`,
+netstandard2.0): NUC001, a stored `Guid` named for an entity the project declares (a `[LinkedBy]`
+key and a `[ForeignKey]` column excepted), and NUC002, a save of the loop variable of a `foreach`
+over a child or linked collection. Both are warnings, so a consumer that builds with warnings as
+errors sees them fail the build until it changes the code or lowers their severity. Cover:
+`tests\TFM.Nucleus.Analyzers.Tests`.
+
+### An entity's ToString() ran inside the save, unguarded by the object log (December 2026)
+
+Found by a consumer trial. The object log names each object by its `ToString()`
+(`ObjectLogCapture.AddWrite`, `AddDeleted`, and each change's value), on the caller's thread while
+the change is recorded, which on a caller's context is inside its transaction. The writer's
+`Capture` caught a failure, so a throwing `ToString()` never failed the save, but it dropped every
+entry of that save. A `ToString()` that read a `[LinkedObject]` it had not loaded ran a synchronous
+query on a connection of its own mid-transaction, one per object saved without `Include`.
+`CoreObject.LogChanges` caught its own failure but logged it as an error and named the object by
+`ToString()` again in the message.
+
+`ObjectDescriber` now names an object and words each change for both logs. It runs `ToString()`
+under a thread-local scope in which `CoreObject.ResolveLinkedObject` refuses to load
+(`LinkReadWhileDescribingException`, internal, never reaching the application), falls back to the
+type and ID on any failure, and warns once per type, naming the reference and `GetLinkedID` when
+that was the cause. Cover: the `ObjectLogTests` on a throwing `ToString()`, one that reads an
+unloaded reference, one that reads a held one, and the `ILogger` summary.
+
+### A reference read without Include was a query a row, silent, synchronous and unshared (December 2026)
+
+Found by a consumer trial: a page that read a `[LinkedObject]` on every row without `Include` sent
+548 commands a visit instead of 180, 512 of them single-row reads of 70 distinct memberships, took
+1,261 ms instead of 803 ms and allocated 158 MB, and nothing said so. Rows that held the same ID
+each loaded an instance of their own. There was no asynchronous read, so in a web host each read
+blocked a pool thread for its round trip, and no way to read the ID a reference held without
+loading the entity, which is why consumers kept a raw `Guid` beside a reference or in place of one.
+
+The loader a stack binds to what it loads was one per stack (the manager, or a context's provider
+loader), so a read could not tell which rows came from the same load. `ChildGraphBinder.BuildCollection`,
+which every manager and context load goes through, and `KeyedRowLoader.Complete`, for rows read
+later, now bind a load's rows to a `LinkLoadBatch` over them when they can hold a reference (asked
+of the schema first, so other loads allocate nothing). The first read of a reference on any row
+walks the load once (rows, loaded children and members, included entities), reads the property for
+every row of the type that holds it unread in one `ILinkedObjectLoader.LoadLinkedObjects` call (the
+manager's is one load by `ids.Contains(x.ID)`, or the cache for a `[Cacheable]` type), keeps what
+it found by ID, and lets each row take its entity on its own read, so rows share an instance and
+the batch never takes another row's lock. A row not found reads as null once and is looked for on
+its own after. The batch keeps no row (see the next finding).
+
+The first version cost every lazy collection's first read about 560 to 680 bytes (read suites,
+"lazy first read x20" up 1.7% to 2.7% and "children by parent x20" up 1.4% to 1.9% on every
+engine), because children read into their parent counted as holding a parent to read, and a batch
+made its lock, its map and a copy of the rows up front. A batch is now made only for rows that can
+hold a reference to read (`LinkLoadBatch.ReachesReferences`, cached per type; a child read into
+its parent holds the parent itself), keeps the rows as given and makes the rest on its first read:
+both scenarios are back to their baselines (-0.1% and +0.1%, the batch object itself on a load of
+standalone children, whose parent reads it serves), and every other scenario is within 0.3%.
+`NucleusOptions.LazyLinkReads` (`Warn` by default) reports the read through `LinkReadGuard`.
+`CoreObject.GetLinkedID` reads the held ID, and `LoadLinkAsync` loads on the asynchronous path, on
+one object or over a list. Cover: `LinkedObjectBatchTests`, `LinkedObjectBatchIntegrationTests` on
+every provider, and `SqlServer\LinkedObjectBatchRoundTripTests`, which counts one command for the
+reference however many rows read it.
+
+### A [TableIndex] that led with a column did not count as indexing it (December 2026)
+
+Found by a consumer trial. A linked collection's key was accepted only when it was declared
+`Indexed` or `Unique` (`PropertySchema.IsIndexed` reads `[DatabaseColumn]` alone), so a key a
+`[TableIndex("Batch", nameof(BatchId))]` already indexed was refused. Following the message added
+`Indexed = true`, and the table kept two indexes on the column until the `[TableIndex]` was
+removed. Separately, `ColumnSchema.HasColumnIndex` gave every foreign key column an index of its
+own, so a `[LinkedObject]` that a `[TableIndex]` led with had a duplicate index that every write
+maintained.
+
+One rule, `IObjectSchema.GetCoveringTableIndex`, now decides both: a `[TableIndex]` covers its
+first key unless it is unique over several keys. The exception is SQL Server's: a unique
+`[TableIndex]` is filtered to rows whose keys are all non-null (`FiltersUniqueIndexes`), and a
+lookup by its first key alone does not imply the others are set, so the engine cannot use it for a
+foreign key check or a collection's load. The rule takes no dialect, because the key check runs in
+`TFM.Nucleus`, which knows none; PostgreSQL and SQLite keep an index they could do without for a
+unique index of several keys. A foreign key or parent column that is covered gets no index of its
+own and the existing one is dropped by the index sync; a column declared `Indexed` keeps its
+index, because it was asked for, and initialisation warns of the pair. Cover:
+`CoveringTableIndexTests`, and `TableIndexIntegrationTests.CoveredForeignKey_HasNoIndexOfItsOwn_AndAnOldOneIsDroppedOnStart`
+on every provider.
+
+The first version read the type's `[TableIndex]` attributes for every column of every table schema
+built, and reading attributes allocates them anew: the in-process benchmarks that build table
+schemas rose 7.5% ("parse predicate x200") and 6.2% ("delete removed build 50"), under the gate's
+tolerance, so it shipped in 2.26.354.2-beta.1 and was found only by measuring the merged betas
+together. The declarations are now read once per type (`IObjectSchema.DeclaredTableIndexes`), and
+both scenarios are within 0.3% of their baselines: about 8 bytes a column, the covering index's
+name each `ColumnSchema` keeps, paid when a schema is built.
 
 ### `ToListAsync` streamed, so every child and included query was a command of its own (December 2026)
 

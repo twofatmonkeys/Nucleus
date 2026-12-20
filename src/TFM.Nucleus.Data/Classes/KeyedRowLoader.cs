@@ -28,15 +28,31 @@ namespace TFM.Nucleus.Data
         private static readonly ConcurrentDictionary<Type, MethodInfo> _async = [];
 
         /// <summary>The rows of <paramref name="type"/> whose <paramref name="keyProperty"/> is <paramref name="key"/>, on the synchronous path.</summary>
-        public static List<ICoreObject> Rows(IDataProvider provider, Type type, string keyProperty, Guid key, ILinkedObjectLoader linkLoader)
+        public static List<ICoreObject> Rows(IDataProvider provider, Type type, string keyProperty, Guid key, ILinkedObjectLoader linkLoader) =>
+            RowsFor(provider, type, keyProperty, key, linkLoader);
+
+        /// <summary>The rows of <paramref name="type"/> whose <paramref name="keyProperty"/> is one of <paramref name="keys"/>, on the synchronous path.</summary>
+        public static List<ICoreObject> Rows(IDataProvider provider, Type type, string keyProperty, IReadOnlyCollection<Guid> keys, ILinkedObjectLoader linkLoader) =>
+            RowsFor(provider, type, keyProperty, keys, linkLoader);
+
+        /// <inheritdoc cref="Rows(IDataProvider, Type, string, IReadOnlyCollection{Guid}, ILinkedObjectLoader)"/>
+        public static Task<List<ICoreObject>> RowsAsync(IDataProvider provider, Type type, string keyProperty, IReadOnlyCollection<Guid> keys,
+            ILinkedObjectLoader linkLoader, CancellationToken token) =>
+            RowsForAsync(provider, type, keyProperty, keys, linkLoader, token);
+
+        private static List<ICoreObject> RowsFor(IDataProvider provider, Type type, string keyProperty, object key, ILinkedObjectLoader linkLoader)
         {
             var rows = _sync.GetOrAdd(type, static t =>
                 typeof(KeyedRowLoader).GetMethod(nameof(RowsOf), BindingFlags.NonPublic | BindingFlags.Static)!.MakeGenericMethod(t));
             return (List<ICoreObject>)rows.Invoke(null, BindingFlags.DoNotWrapExceptions, binder: null, [provider, keyProperty, key, linkLoader], culture: null)!;
         }
 
-        /// <inheritdoc cref="Rows"/>
+        /// <inheritdoc cref="Rows(IDataProvider, Type, string, Guid, ILinkedObjectLoader)"/>
         public static Task<List<ICoreObject>> RowsAsync(IDataProvider provider, Type type, string keyProperty, Guid key, ILinkedObjectLoader linkLoader,
+            CancellationToken token) =>
+            RowsForAsync(provider, type, keyProperty, key, linkLoader, token);
+
+        private static Task<List<ICoreObject>> RowsForAsync(IDataProvider provider, Type type, string keyProperty, object key, ILinkedObjectLoader linkLoader,
             CancellationToken token)
         {
             var rows = _async.GetOrAdd(type, static t =>
@@ -47,19 +63,39 @@ namespace TFM.Nucleus.Data
         /// <summary>
         /// Runs the load hooks of the loaded rows a holder took, now that it has bound them. A row
         /// whose ID the holder already held (one added since) was not taken, and is not a loaded
-        /// object of the holder, so its hook does not run.
+        /// object of the holder, so its hook does not run. <paramref name="container"/> is the
+        /// collection the rows were read into, which outlives this call: the batch over them finds
+        /// them through it.
         /// </summary>
-        public static void CompleteTaken(IEnumerable<ICoreObject> held, List<ICoreObject> loaded, ILinkedObjectLoader linkLoader)
+        public static void CompleteTaken(IEnumerable<ICoreObject> held, System.Collections.IEnumerable container, List<ICoreObject> loaded, ILinkedObjectLoader linkLoader)
         {
             if (loaded.Count == 0)
                 return;
             var taken = new HashSet<ICoreObject>(held, ReferenceEqualityComparer.Instance);
+            // The rows were read into their holder, so a child's parent is the holder itself.
+            var loader = LinkLoadBatch.For(linkLoader, loaded[0].ObjectSchema, loaded.Count, linkedResults: true, parentsHeld: true)!;
+            (loader as LinkLoadBatch)?.SetRows(container);
             foreach (var row in loaded)
                 if (taken.Contains(row))
-                    ChildGraphBinder.Complete(row, [], linkLoader);
+                    ChildGraphBinder.Complete(row, [], loader);
         }
 
-        private static List<ICoreObject> RowsOf<T>(IDataProvider provider, string keyProperty, Guid key, ILinkedObjectLoader linkLoader)
+        /// <summary>
+        /// Runs the load hooks of rows read together, bound to one batch over them when they can
+        /// hold references (<see cref="LinkLoadBatch"/>), so a reference read on one of them is read
+        /// for all of them.
+        /// </summary>
+        public static void Complete(IReadOnlyList<ICoreObject> rows, ILinkedObjectLoader linkLoader)
+        {
+            if (rows.Count == 0)
+                return;
+            var loader = LinkLoadBatch.For(linkLoader, rows[0].ObjectSchema, rows.Count, linkedResults: true)!;
+            (loader as LinkLoadBatch)?.SetRows(rows);
+            foreach (var row in rows)
+                ChildGraphBinder.Complete(row, [], loader);
+        }
+
+        private static List<ICoreObject> RowsOf<T>(IDataProvider provider, string keyProperty, object key, ILinkedObjectLoader linkLoader)
             where T : ICoreObject<T>, new()
         {
             var query = Query<T>(provider, keyProperty, key);
@@ -71,7 +107,7 @@ namespace TFM.Nucleus.Data
             });
         }
 
-        private static async Task<List<ICoreObject>> RowsOfAsync<T>(IDataProvider provider, string keyProperty, Guid key, ILinkedObjectLoader linkLoader,
+        private static async Task<List<ICoreObject>> RowsOfAsync<T>(IDataProvider provider, string keyProperty, object key, ILinkedObjectLoader linkLoader,
             CancellationToken token) where T : ICoreObject<T>, new()
         {
             var query = Query<T>(provider, keyProperty, key);
@@ -88,12 +124,15 @@ namespace TFM.Nucleus.Data
         private static Action<INucleusChildCollection> Lazy(IDataProvider provider, ILinkedObjectLoader linkLoader) =>
             c => ChildCollectionLoader.Load(provider, c, linkLoader);
 
-        /// <summary>The select of the rows by their key, with their own non-lazy collections.</summary>
-        private static ISelectQuery Query<T>(IDataProvider provider, string keyProperty, Guid key) where T : ICoreObject<T>, new()
+        /// <summary>
+        /// The select of the rows by their key, with their own non-lazy collections: one key, a
+        /// <see cref="Guid"/>, or several, a collection of them, as one list term.
+        /// </summary>
+        private static ISelectQuery Query<T>(IDataProvider provider, string keyProperty, object key) where T : ICoreObject<T>, new()
         {
             var query = provider.ParseSelectExpression<T>(Expression.Constant(true));
             var column = query.DataTableSchema?.FindByPropertyName(keyProperty)?.ColumnName ?? keyProperty;
-            query.AddWhere(new Parameter(column, key));
+            query.AddWhere(key is IReadOnlyCollection<Guid> keys ? new Parameter(column, Queries.ValueList.From(keys), Operator.In) : new Parameter(column, key));
             return query;
         }
     }

@@ -28,6 +28,13 @@ namespace TFM.Nucleus.Data.Providers
         /// <summary>True when a column found in the catalog has the type and size the schema needs.</summary>
         bool ColumnMatches(ColumnSchema column, CatalogColumn existing);
 
+        /// <summary>
+        /// True when a column found in the catalog holds text, false when it holds anything else,
+        /// null when the dialect cannot tell. The update reads it to refuse a rebuild that would
+        /// copy an enum column between its number and its name, which a cast cannot convert.
+        /// </summary>
+        bool? HoldsText(CatalogColumn existing) => null;
+
         /// <summary>Creates the table with its system columns, primary key and column indexes.</summary>
         IReadOnlyList<SchemaStatement> CreateTable(TableSchema table);
 

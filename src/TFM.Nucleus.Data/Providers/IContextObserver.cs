@@ -41,6 +41,12 @@ namespace TFM.Nucleus.Data.Providers
         /// <summary>The most IDs a delete by predicate reads for <see cref="DeletedRows(Type, IReadOnlyList{Guid}, int)"/>.</summary>
         const int DeletedRowsReadLimit = 10_000;
 
+        /// <summary>
+        /// What a reference read lazily on the rows the context loads does: the manager's policy.
+        /// Null leaves the provider's own.
+        /// </summary>
+        LinkReadGuard? LinkReads => null;
+
         /// <summary>The logger an object's changes are audited through, or null for none. What it is given is held until <see cref="Committed"/>.</summary>
         ILogger? AuditLoggerFor(Type type);
 

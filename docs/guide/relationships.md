@@ -107,11 +107,11 @@ Nucleus does the bookkeeping from there:
   them. Unchanged loaded children are not checked again. Every save path validates: an entity's
   own `Save`, and the manager's and a context's `Save` and `SaveAsync`, for one object or a
   batch. Do not call `Validate()` before saving; the save does.
-- **Indexing.** A child's `Parent` column always has an index (`NCI_<table>_Parent`), since every
-  load of a collection and every cascaded delete filters on it. Declare no `[TableIndex]` on
-  `Parent` alone, which would duplicate it; one that leads with `Parent` and adds a column the
-  child is read by, such as `[TableIndex("ByParent", nameof(Parent), nameof(Sequence))]`, still
-  helps an ordered read.
+- **Indexing.** A child's `Parent` column is always indexed, since every load of a collection
+  and every cascaded delete filters on it. It gets an index of its own (`NCI_<table>_Parent`)
+  unless a `[TableIndex]` leads with `Parent`, such as
+  `[TableIndex("ByParent", nameof(Parent), nameof(Sequence))]`, which serves those lookups and an
+  ordered read of the children too.
 - **Deleting.** Declared, and cascaded at every depth (below).
 - **Ownership.** A child belongs to one parent: adding it to a second throws
   `ParentObjectAlreadyBound`. A child removed and added back to the same collection before the
@@ -179,7 +179,7 @@ type keeping its own hard or soft behaviour. It does not depend on which childre
 **Deleting by predicate.** `DeleteWhere` and `DeleteWhereAsync` delete every matching row without
 loading any. They are on `CoreObject` (static) and on the manager, where each call runs in a
 transaction of its own and evicts the cache, and on `IDataContext`, where the caller owns the
-transaction and the cache is evicted once it commits. The predicate is translated as a load's is, with two guards:
+transaction and, on a context from `CreateContextAsync<T>`, the cache is evicted once it commits. The predicate is translated as a load's is, with two guards:
 
 - a predicate that matches every row, such as `x => true`, throws `ArgumentException`;
 - one that matches none, such as `x => false`, returns 0 without a round trip.
@@ -194,7 +194,8 @@ and `LoadWhere`, drop that collection's query. Its rows are never queried or tra
 
 The collection comes back with `IsLoaded` false, and it will not pretend to be empty:
 
-- **Reading it throws.** Enumerating, `Count`, the indexer, `Contains`, `Remove` and `Clear` throw
+- **Reading it throws.** Every read and every removal (enumerating, `Count`, the indexer,
+  `Contains`, `IndexOf`, `CopyTo`, `Remove`, `RemoveAt` and `Clear`) throws
   `InvalidOperationException` rather than answering as if the parent had no children. Serialising
   the parent throws for the same reason.
 - **Adding still works,** and added children save with the parent.
@@ -222,7 +223,9 @@ You choose what the rows cost:
 - `Include(r => r.Naps)` on the parent's read loads them in the same round trip, for every
   parent it returns. A listing that reads the collection on every row does this.
 - `await collection.LoadAsync()` loads them in one round trip of their own, without blocking a
-  thread, when you decide to.
+  thread, when you decide to. It reads through the manager or context that loaded the parent, from
+  the parent's database; a parent loaded through neither cannot load it this way and throws, and
+  `data.LoadChildCollectionAsync(collection, ct)` loads it through that manager instead.
 - Reading the collection loads them in one round trip of their own, synchronously, on the thread
   that reads it. A property cannot be awaited, so the implicit read cannot be asynchronous.
 
@@ -297,8 +300,9 @@ var troops = await data.Get<Troop>().Include(t => t.Residents).Where(t => t.Name
 
 // Without Include, the first read of each is a round trip of its own.
 var loaded = await data.LoadByIDAsync<Resident>(brenda.ID, ct);
-var keeper = loaded!.Keeper;                   // loads the keeper
-var naps = loaded.Naps.Count();                // loads the naps
+var keeper = loaded!.Keeper;                   // loads the keeper, blocking the thread for it
+var naps = loaded.Naps.Count();                // loads the naps, the same way
+// On the asynchronous path: await loaded.LoadLinkAsync(r => r.Keeper, ct) and await loaded.Naps.LoadAsync(ct).
 ```
 
 `Include` and `Exclude` apply to every read through `Get<T>()`, `FindAsync` and
@@ -331,9 +335,21 @@ The first read of the property loads the entity, once, however many threads read
 keeps it. The next read runs no query, and the object is not made dirty. A row that no longer
 exists reads as `null`.
 
+On a row of a load of several rows, that first read loads the reference for every row of the load
+that holds one, in one query, and rows that hold the same ID share one instance, as an included
+reference does. A listing of 500 rows that reads the reference without including it costs one
+query more than with `Include`, not 500. The rows of the load, their children and what they
+included all count as the load's rows, while you hold the load's collection or a root it returned;
+rows kept after it is let go read their own. A stream's rows are read one at a time and load their
+own.
+
 The column has a foreign key (see [Foreign keys](schema.md#foreign-keys)), so the referenced entity
 cannot be deleted while a live row points at it, and a save of a reference to an entity that was
-never saved fails unless the link is `forceSave`. A reference that is meant to outlive its row
+never saved fails unless the link is `forceSave`.
+
+`[LinkedObject(forceSave: true)]` makes the holder's save validate and write the referenced entity
+too, ordered before the holder, whether it is new or changed. Without it a save writes only the ID
+the reference holds, and the referenced entity is saved on its own. A reference that is meant to outlive its row
 takes `[ForeignKey(false)]`, or `[ForeignKey(OnDelete = ForeignKeyAction.SetNull)]` to have the
 database clear it.
 
@@ -358,12 +374,69 @@ public class Keeper : CoreObject<Keeper>
 }
 ```
 
+### Reading what a reference holds
+
+A reference's ID, and its entity on the asynchronous path, have reads of their own:
+
+<!-- sample: linked-object-reads -->
+```csharp
+// The keeper's ID as the resident holds it: no query, whether or not the load included
+// the keeper. ToString, Validate and code that matches rows by keeper read it this way.
+Guid? keeperId = loaded.GetLinkedID(r => r.Keeper);
+
+// The keeper on the asynchronous path, kept on the resident: reading Keeper after it runs no query.
+var keeper = await loaded.LoadLinkAsync(r => r.Keeper, ct);
+
+// The keepers of rows already in hand, in one query. A listing includes them instead.
+var residents = await data.Get<Resident>().Where(r => r.TroopId == loaded.TroopId).ToListAsync(ct);
+await residents.LoadLinkAsync(r => r.Keeper, ct);
+```
+
+- `GetLinkedID` reads the ID as the object holds it and never loads the entity. It is what
+  `ToString()`, `Validate()`, a mapping to a DTO's `KeeperId` and code that groups or matches rows by
+  the reference read. While an object is named for a log, inside the save, a reference read
+  through its property is refused rather than loaded, so `ToString()` must read it this way. A change not yet saved reads as the property does. A child's `Parent` reads
+  the same way. A query needs none of it: `r => r.Keeper!.ID == id` is translated to the column.
+- `LoadLinkAsync` loads the entity on the asynchronous path and keeps it, so the property's next read
+  runs no query. On one row of a load it reads every row's reference, as the property's first read
+  does. Over a list, it reads the references of every object in it in one query.
+- Neither is a reason to keep a raw `Guid` property beside a reference, or in place of one.
+
+### When a reference is read without Include
+
+`NucleusOptions.LazyLinkReads` says what happens when a reference a load did not include is first
+read, on the synchronous path, on a load of several rows that hold it:
+
+- `Warn`, the default, reads it for the rows as described above and logs a warning once per type
+  and property, naming the `Include` to add.
+- `Allow` reads it and says nothing.
+- `Throw` refuses the read with a `LinkNotIncludedException`, so a listing that is missing an
+  `Include` fails its test.
+
+Never reported: a read where fewer than two rows of that type in the load hold the reference
+(children and included rows count as the load's rows, so one parent whose lines each read a
+reference is reported); a child's `Parent`; `LoadLinkAsync`; a stream's rows, which are read one at
+a time; and, on the manager, a reference to a `[Cacheable]` type, which the manager reads from its
+cache. A context from `CreateContextAsync<T>` follows the manager's policy. A data context a
+provider hands out itself warns, and reports a `[Cacheable]` type too, because it reads from the
+provider.
+
+<!-- sample: lazy-link-reads -->
+```csharp
+// In a test host: a listing that reads a reference it did not include fails the test.
+services.AddNucleus(options =>
+{
+    options.ReadOnlySchema = false;
+    options.LazyLinkReads = LazyLinkReadPolicy.Throw;
+});
+```
+
 ### Including a reference
 
 Like a lazy collection's, that first read is a round trip the call site does not show. A listing
 that reads the reference on every row includes it, as `.Include(r => r.Keeper)` does in the example
 under [Lazy collections](#lazy-collections). The referenced entities then come in the same round
-trip, selected by the reference column of exactly the rows returned (page and `TOP` included), and
+trip, selected by the reference column of exactly the rows returned (a page or a `Take` included), and
 rows that refer to the same entity share one instance.
 
 - `Include` of a reference works on every read through `Get<T>()`, on the manager's loads through
@@ -382,7 +455,10 @@ for a child loaded on its own by `LoadByID` or a query of its type.
 - The parent loads as `LoadByID` loads it, so its child collection holds instances of its own, not
   the one that read it.
 - A child is saved through its parent, so `forceSave` on a link to one fails the schema.
-- Removing the child from its collection deletes it, and the link then reads `null`.
+- Removing the child from its collection deletes it, and the parent's save fails with a
+  `ForeignKeyViolationException` while a live link points at it. Only under
+  `[ForeignKey(OnDelete = ForeignKeyAction.SetNull)]` or `[ForeignKey(false)]` does the delete go
+  ahead, and the link then reads `null`.
 
 ## Linked collections
 
@@ -410,7 +486,11 @@ public class Troop : CoreObject<Troop>
 }
 ```
 
-The key is a stored, indexed `Guid`, `Guid?`, or a `[LinkedObject]` typed as the one. With a
+The key is a stored, indexed `Guid`, `Guid?`, or a `[LinkedObject]` typed as the one. It is
+indexed by `[DatabaseColumn(Indexed = true)]`, by `Unique`, or by being the first key of a
+`[TableIndex]` on the many type that is not unique over several keys. Declare one or the other,
+not both: a column declared `Indexed` that a `[TableIndex]` also leads with keeps two indexes, and
+initialisation warns of it. With a
 `[LinkedObject]` key, loaded members hold the one itself, so reading it runs no query.
 
 Because the many type declares its key, its table, its queries (`r => r.TroopId == id`) and its
@@ -427,7 +507,7 @@ through the manager or data context that loaded the one, outside any transaction
 - Adding does not load it, and the collection of a new one starts loaded and empty.
 - A listing includes the collection, as `.Include(t => t.Residents)` does in the example under
   [Lazy collections](#lazy-collections). That loads every row's members in the same round trip,
-  selected by the key of exactly the rows returned (page and `TOP` included).
+  selected by the key of exactly the rows returned (a page or a `Take` included).
 - A linked collection is never part of a read unless it is included. There is no
   `[RetrieveOnDemand]` and no `Exclude` for one.
 
@@ -439,14 +519,14 @@ Removing a stored member deletes its row with the one's save when the many type 
 and throws at the call otherwise: point its key at another one and save it instead. Removing a
 member that was never saved just drops it.
 
-**Deleting the one** is refused while it has members, on every delete path: the delete throws
-naming the collection and deletes nothing. Delete the members, or point them elsewhere, first.
+**Deleting the one** is refused while it has members, on every delete path: the delete throws an
+`InvalidOperationException` naming the collection and deletes nothing. Delete the members, or point them elsewhere, first.
 
 **Refused when the schema is built:**
 
 - a collection without `[LinkedBy]`;
-- a key the many type does not have, that is not a stored column, that is not indexed, or that is
-  not a `Guid`, `Guid?` or `[LinkedObject]` of the one;
+- a key the many type does not have, that is not a stored column, that is not indexed (see
+  above), or that is not a `Guid`, `Guid?` or `[LinkedObject]` of the one;
 - two collections on one type with the same key;
 - a many type that is a child type;
 - a one that is a child type or `[Cacheable]`;
@@ -455,8 +535,8 @@ naming the collection and deletes nothing. Delete the members, or point them els
 ## Nested includes
 
 An include can go on to what the included rows hold. `ThenInclude` follows an `Include` (or
-another `ThenInclude`) to a lazy collection, a linked collection or a reference of the rows it
-reached, at any depth. On a manager load, `LoadOptions.Include` takes the same as a path, its steps
+another `ThenInclude`) to a child collection (lazy or not), a linked collection or a reference of
+the rows it reached, at any depth. On a manager load, `LoadOptions.Include` takes the same as a path, its steps
 joined by a dot:
 
 <!-- sample: nested-include -->
@@ -479,7 +559,7 @@ var loaded = await data.LoadAsync<Troop>(t => t.Name == "The Loungers",
 - A path includes every step along it: `Residents.Keeper` includes the residents too.
 - Two paths through one step share its query, so a resident read for its keeper and for its naps
   is one instance holding both. Start each path with its own `Include`, as above.
-- A step that is not a lazy collection, a linked collection or a reference of the type before it
+- A step that is not a child collection, a linked collection or a reference of the type before it
   throws an `ArgumentException` naming the step and the path, when the query runs, and so does a
   path that starts at a collection the load excludes.
 - A stream loads every step too, each as a command of its own (see

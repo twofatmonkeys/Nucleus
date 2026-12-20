@@ -15,7 +15,7 @@ namespace PortlyPrimate
         [DatabaseColumn(Scale = 1)]
         public decimal WeightKg { get => GetValue<decimal>(); set => SetValue(value); }
 
-        [DatabaseColumn]                                   // an enum is stored as its integer
+        [DatabaseColumn]                                   // an enum is stored as its integer, unless EnumAsText
         public Mood Mood { get => GetValue<Mood>(); set => SetValue(value); }
     }
     #endregion
@@ -63,6 +63,21 @@ namespace PortlyPrimate
     }
 
     public enum OrderStatus { Placed, Ripening, Delivered, Eaten }
+    #endregion
+
+    #region entity-enum-as-text
+    public enum PaymentMethod { Bank, Card, Cash }
+
+    [Deletable]
+    public class GiftShopSale : CoreObject<GiftShopSale>
+    {
+        // Stored as 'Bank', 'Card' or 'Cash', as the till that shares the table writes it.
+        [DatabaseColumn(EnumAsText = true)]
+        public PaymentMethod Method { get => GetValue<PaymentMethod>(); set => SetValue(value); }
+
+        [DatabaseColumn]
+        public decimal Amount { get => GetValue<decimal>(); set => SetValue(value); }
+    }
     #endregion
 
     #region entity-keeper

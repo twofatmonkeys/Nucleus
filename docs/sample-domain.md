@@ -37,8 +37,10 @@ Email addresses always end in `.example`, which is reserved and can never be reg
 | `LineSubstitution` | `Variety`, `Reason` | A grandchild: owned rows two levels down. |
 | `NapLog` | `StartedUtc`, `Minutes`, `Location` | A child collection that grows large, so it is loaded on demand. Grouped and counted reads. |
 | `WeighIn` | `MonkeyName`, `WeightKg`, `Notes` | Lifecycle hooks. A value worked out on load. A PDF certificate. |
-| `MischiefReport` | `Culprit`, `Description`, `Severity`, `RecordedAt` | Soft delete. Full-text search. A date the server stamps. An audit trail. |
+| `MischiefReport` | `Culprit`, `Description`, `Severity`, `RecordedAt`, `ReportedBy` | Soft delete. Full-text search. A date the server stamps. An audit trail. |
 | `GiftShopVisit` | `SessionId`, `OccurredUtc`, `Path`, `Kind` | A high-volume activity table. Streaming. Change notifications. Marketing attribution. |
+| `GiftShopSale` | `Method`, `Amount` | An enum stored as its name (`EnumAsText`), as the shop's till writes it. |
+| `ShopRoot<T>` | | The abstract root of the shop's entities: a second database, and a naming policy declared on a base class. |
 
 ### Enum values
 
@@ -46,6 +48,7 @@ Email addresses always end in `.example`, which is reserved and can never be reg
 - `OrderStatus`: `Placed`, `Ripening`, `Delivered`, `Eaten`
 - `Severity`: `Cheeky`, `Brazen`, `Felonious`
 - `VisitKind`: `Browse`, `Purchase`, `Refund`
+- `PaymentMethod`: `Bank`, `Card`, `Cash`
 
 ### Stock rows
 

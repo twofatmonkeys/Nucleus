@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <!-- The compiler the tests build sample code with, the version the analyzer is built against. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.8.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\analyzers\TFM.Nucleus.Analyzers\TFM.Nucleus.Analyzers.csproj" />
+    <!-- The sample code compiles against the real entity base and attributes. -->
+    <ProjectReference Include="..\..\src\TFM.Nucleus\TFM.Nucleus.csproj" />
+  </ItemGroup>
+
+</Project>

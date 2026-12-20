@@ -10,7 +10,7 @@ release together.
 | Package | Source | Role |
 |---|---|---|
 | `TFM.Nucleus.Abstractions` | `src\TFM.Nucleus.Abstractions` | Contracts and the neutral query interfaces. Zero SQL. |
-| `TFM.Nucleus` | `src\TFM.Nucleus` | Entity core: `CoreObject`, schema reflection, change tracking. |
+| `TFM.Nucleus` | `src\TFM.Nucleus` | Entity core: `CoreObject`, schema reflection, change tracking. Carries the modelling analyzer (`analyzers\TFM.Nucleus.Analyzers`). |
 | `TFM.Nucleus.Data` | `src\TFM.Nucleus.Data` | Provider-neutral data layer, the shared query and schema model, and the provider SDK. Zero SQL. |
 | `TFM.Nucleus.Data.SQL` | `src\TFM.Nucleus.Data.SQL` | SQL Server provider. |
 | `TFM.Nucleus.Data.PostgreSQL` | `src\TFM.Nucleus.Data.PostgreSQL` | PostgreSQL provider (PostgreSQL 16 or later, over Npgsql). |
@@ -96,8 +96,10 @@ from too) and one `SaveGraph` walk, stamped with `IUserProvider.Get()` only once
 entries, held by a manager context's `ContextWork` until it commits (or queued by `MarkSaved`
 after the manager's own commit), then turned into entities and written in the background: a
 bounded channel (10,000, new entries shed with a throttled warning), batches of 500 saved through
-the manager, a transient failure retried 3 times, anything else dropped and logged, nothing
-thrown. Building the entities on the caller's thread cost a save about 4.5 KB an object; the
+the manager, a transient failure attempted 3 times in all, anything else dropped and logged, nothing
+thrown. Both logs name an object, and a changed entity value, through `ObjectDescriber`: its
+`ToString()` under a thread-local scope in which `CoreObject.ResolveLinkedObject` refuses to load,
+falling back to type and ID with a warning once per type, because that runs inside the save. Building the entities on the caller's thread cost a save about 4.5 KB an object; the
 drafts cost about 2 KB. Every delete reports to the observer from
 `DbDataContext.ExecuteDeleteCore`: a delete by object carries its objects
 (`DeleteWhereQuery.DeletedObjects`), a delete by predicate reads the IDs it matches first (up to
@@ -214,7 +216,11 @@ a filtered index serves no order), and a duplicate key while building either kin
 fails initialisation without touching the rows. A child's parent column is always indexed:
 `ColumnSchema` sets `Indexed` for the `[ParentObject]` property, so it is an ordinary column index
 (`NCI_<table>_Parent`) on every path that reads `IndexedColumns`, and an existing table gains it in
-place at its next start.
+place at its next start. A `[TableIndex]` that leads with a column indexes it
+(`IObjectSchema.GetCoveringTableIndex`, the one rule, unless the index is unique over several keys,
+which SQL Server filters): a covered parent or foreign key column gets no index of its own
+(`ColumnSchema.CoveringTableIndex`), a covered linked collection key counts as indexed, and a
+covered column declared `Indexed` keeps its index with a warning at schema build.
 
 Foreign keys are derived by `SchemaManager.BuildSchema` (`ForeignKeySchema` on
 `TableSchema.ForeignKeys`): a child's parent, a stored `[LinkedObject]`, a `[LinkedBy]` key and a
@@ -270,7 +276,11 @@ and two rows, and Any and Count are row reads (one ID, a count) with no child qu
 extensions reach the adaptor through the internal `INucleusQueryOperators<T>`, because their
 element type has no entity constraint. `ExpressionParser` lowers expression trees to the neutral query model,
 unwrapping the `Convert` nodes the compiler inserts around an enum or widened column so the
-comparison still reads as a column;
+comparison still reads as a column. An enum stored as its name (`[DatabaseColumn(EnumAsText = true)]`)
+follows one rule, `EnumText` (Abstractions): `ColumnSchema` makes it a text column written by name,
+the parser binds a term by its column (`ColumnSchema.ToStoredValue`, order comparisons refused),
+`CoreObject` parses a name back only on a type whose schema has one (`HasEnumsStoredAsText`), and
+the update refuses a rebuild between a number and a name (`ISchemaDialect.HoldsText`);
 `DataProviderRegistry` routes each entity type to the provider of its nearest registered root,
 which is how one application spans several databases. The parser never drops a term: every Where in
 a chain is ANDed, boolean constants are folded, an OR always becomes its own group, and anything it
@@ -315,14 +325,28 @@ collection by property name, which drops its query and marks the collection unlo
 `IncludeChildCollection` puts it back, and `ChildGraphBinder` marks it lazy with the loader of the
 stack that loaded the parent (`ChildCollectionLoader` over that manager's or context's provider),
 never the ambient runtime, so a process with several managers reads each from its own database. The
-collection loads itself on first read, under a lock, on the synchronous path.
+collection loads itself on first read, under a lock, on the synchronous path. `LoadAsync()` and a
+lazy collection marked without a loader go through the loader its parent is bound to
+(`ILinkedObjectLoader.LoadChildCollection`/`Async`; `ChildGraphBinder` binds it to every loaded
+object with child collections), and throw when the parent was loaded through no manager or context.
 
 A `[LinkedObject]` is stored, and loaded, as the referenced entity's ID. `ChildGraphBinder.Complete`
 binds every loaded object of a type with linked objects, or of a child type, to an `ILinkedObjectLoader` (Abstractions)
 for the stack that loaded it: the manager itself (`LoadByID` for the type, routed and cached), or a
 data context's `ProviderLinkedObjectLoader` (Data, its own provider on a context of its own). The
 first read of the property (`CoreObject.GetValue`, off the common path) loads the entity through it
-under a lock and keeps it as the stored value, so the object is not dirty. Nothing else may read a
+under a lock and keeps it as the stored value, so the object is not dirty. A load of several rows
+(`ChildGraphBinder.BuildCollection`, and `KeyedRowLoader.Complete` for rows read later) binds them
+to a `LinkLoadBatch` over the stack's loader instead, asked of the schema first: the first read of a
+reference on any row reads it for every row of the type in the load that holds it unread, in one
+`ILinkedObjectLoader.LoadLinkedObjects` call, and each row takes its entity from the batch on its
+own read, so rows share an instance and the batch never locks another row. The batch keeps no
+row: it holds the load's container weakly until its first read (`SetRows`; a container the caller
+keeps, or a `LoadedEntities` result the asking batch holds), then only the IDs the rows held, and
+falls back to the reading row's root when the container is gone. `LinkReadGuard` applies
+`NucleusOptions.LazyLinkReads` there (the manager's, handed to the contexts it creates through
+`IContextObserver.LinkReads`, else the provider's, `Warn`). `CoreObject.GetLinkedID` reads the held
+ID without loading, and `LoadLinkAsync` loads on the asynchronous path. Nothing else may read a
 link through its property: `SaveGraph` and `GetLinkedObjects` read it as held
 (`GetPropertyValue`), because a link never read has no changes and reading it would load it. An
 included reference (`IncludeLinkedObject`) is a linked query like a child query, marked
@@ -579,11 +603,20 @@ run them.
 
 ## Deviations from the scaffold
 
-Two. The tests use **xunit.v3 2.0.0**, not the scaffold's xunit 2.9.3, because they were written
+Three. The tests use **xunit.v3 2.0.0**, not the scaffold's xunit 2.9.3, because they were written
 against v3 (recorded in `tests\Directory.Build.props`). And there is a test project that matches
 no shipping project: `tests\TFM.Nucleus.DocSamples` holds the documentation's examples as code and
 the tests that run them. Everything else follows the scaffold, and every test project
 multi-targets `net8.0;net10.0` like the shipping packages.
+
+The third is `analyzers\`, a folder the scaffold does not have, for `TFM.Nucleus.Analyzers`: a
+Roslyn analyzer targets netstandard2.0, whatever the packages target, and it is not a package of
+its own, so it cannot sit under `src\`, whose props make every project a net8.0/net10.0 package
+compared with a released baseline. `analyzers\Directory.Build.props` chains to the root props and
+sets the framework and analyzer settings; `TFM.Nucleus.csproj` carries the one line that builds it
+and the one item that packs it into `analyzers/dotnet/cs`, the only packing a csproj here does.
+Its tests are `tests\TFM.Nucleus.Analyzers.Tests`, which compile sample code against the real
+`TFM.Nucleus` with a harness of their own rather than the Roslyn testing packages.
 
 `TFM.Nucleus.DocSamples` is referenced by no other test project, deliberately: entity types are
 found by scanning the loaded assemblies, so its sample entities would join the schema of every
@@ -601,34 +634,13 @@ suppressed, so a nullable warning or an analyzer warning in new code fails CI.
 
 ## Modelling rules for consumers
 
-- Rows owned by one parent are a `NucleusChildCollection<TChild, TParent>` on the parent and a
-  `CoreChildObject<TChild, TParent>` child. Never model them as a root entity with a parent ID
-  column plus a private `List<T>`, and never write `Attach*`, `Remove*Line`,
-  `AcknowledgeRemovals` or removal tracking in an entity or store. Those are antipatterns here.
-- Save the root; the graph follows, and the root's `Validate()` runs the children's. Do not loop
-  over children calling `SaveAsync`, do not restate a child's rules on the parent, and do not look for a
-  bulk save: there is one save, and an oversized batch goes to the bulk engine by itself.
-- Deletes are declared with `[Deletable]` on the child type, on the collection property or on an
-  owner. The child type's `[Deletable(false)]` wins, and a conflict is a startup error. Removing a
-  stored child from an undeclared collection throws. Delete the root, or `DeleteWhere` on the
-  root; children cascade. Do not delete children by predicate before deleting a parent.
-- A child collection that can grow large is `[RetrieveOnDemand]`, and a listing that needs its
-  children `Include`s them. Never read a lazy collection per parent in a loop.
-- A listing that reads a `[LinkedObject]` on every row `Include`s it (`Include(m => m.Keeper)`).
-  Never load the referenced entities by their IDs by hand, and never keep a raw `Guid` column
-  beside a reference to avoid the read.
-- Roots that belong to another root (a troop's monkeys) are a `NucleusLinkedCollection<TMany, TOne>`
-  on the one, with `[LinkedBy]` naming an indexed key on the many. Never hold them in a private
-  `List<T>` loaded by hand, and never save them in a loop beside the one: add them to the
-  collection and save the one. A listing that reads the collection on every row `Include`s it.
-- Listings that do not need children use `Exclude(...)`; do not split a parent and its children
-  into two queries and join them in memory.
-- Take `IObjectDataManager`, never the concrete `ObjectDataManager`, and never reach through its
-  `DataProvider`. A transaction across several types is `CreateContextAsync<T>`, ended with
-  `await context.CommitAsync(ct)`. Never rely on dispose to commit: it does only until v3, or until
-  the provider sets `RequireCommit`, and it commits work a failure in your own code should have
-  stopped. If a store needs something the
-  interface lacks, that is a Nucleus defect: add it to the interface rather than casting.
+The rules for code that models data on Nucleus (child collections, references, linked
+collections, saving, deleting, listings, `ToString()`) are in `docs\guide\modelling.md`, the one
+source, which every package carries as `docs/modelling.md`. Change them there. Two of them are
+checked by the analyzer in `analyzers\TFM.Nucleus.Analyzers` (NUC001, NUC002), shipped inside
+`TFM.Nucleus`; a rule added to the page that a compiler can see belongs in the analyzer too, with
+its row in `AnalyzerReleases.Unshipped.md`.
+
 - When Nucleus does not do one of these correctly, that is a Nucleus defect: report it (and
   record it in `docs/code-review-findings.md` and in `docs/guide/known-limits.md`) rather than
   working around it in the consumer.

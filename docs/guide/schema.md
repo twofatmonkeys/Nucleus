@@ -41,13 +41,13 @@ services.AddNucleusSqlServerDataProvider(typeof(ShopRoot<>), options =>
     options.Database = "PortlyPrimateShop";
     options.Username = "sanctuary";
     options.Password = password;
-    options.TableNaming = TableNamingPolicy.ObjectName(2);   // tables named by the last two parts of the type name
+    options.TableNaming = TableNamingPolicy.ObjectName(2);   // for entities that name no policy; ShopRoot<T> names its own, which wins
     options.RenameFullNameTables = true;                     // adopt each existing full-name table
 });
 ```
 
-A policy can also be declared on a base class, and a single table named outright, with the names
-it had before:
+A policy can also be declared on a base class, where it wins over the provider's for every type
+under it, and a single table named outright, with the names it had before:
 
 <!-- sample: entity-naming -->
 ```csharp
@@ -90,7 +90,8 @@ The rules for these attributes:
   PostgreSQL a name over 63 bytes is shortened.
 - **Clashes fail at provider initialisation,** naming the types: two types that end up with one
   table name, a `[LegacyTableNames]` entry that is another type's table, and an old name two types
-  both claim.
+  both claim. So does a `[LegacyTableNames]` entry that is the type's own table name, that is listed
+  twice, or that is not letters, digits and underscores of at most 128 characters.
 
 ## Changing a table's name
 
@@ -137,7 +138,10 @@ for, for:
 - a child's `Parent` column, to its parent's table;
 - a stored `[LinkedObject]` column, to the table of the type it holds;
 - the key a `[LinkedBy]` collection names, to the one's table;
-- a `Guid` column marked `[ForeignKey(typeof(Keeper))]`, to that type's table.
+
+and for a `Guid` column you mark `[ForeignKey(typeof(Keeper))]`, to that type's table. A column with
+a key is indexed for it, unless a `[TableIndex]` leads with it; a reference column with no key has no
+index unless it is declared `Indexed = true`.
 
 `[ForeignKey(false)]` leaves a reference without its key, and `[ForeignKey(OnDelete = ForeignKeyAction.SetNull)]`
 has the database set the column to null when the row it points at is deleted (not on a child's
@@ -146,6 +150,10 @@ RESTRICT` on PostgreSQL, which refuses the same deletes and checks them in half 
 is no cascade, because Nucleus
 deletes owned rows itself, keeping each type's hard or soft rule. Every key column is indexed, so
 a delete of the row it points at does not scan the table; an existing link column gains its index
+at the next start. A key column that a [`[TableIndex]`](entities.md#indexes-over-several-columns)
+leads with is indexed by it and gets no index of its own, unless that index is unique over several
+keys: SQL Server filters such an index to rows whose keys are all set, so a lookup by the key
+alone cannot use it. A column's own index that such a `[TableIndex]` makes unnecessary is dropped
 at the next start.
 
 A key is kept only where it holds for every row the column can point at. There is none when:
@@ -157,7 +165,8 @@ A key is kept only where it holds for every row the column can point at. There i
 
 A `[ForeignKey(typeof(...))]` that cannot hold fails the schema build instead, and so does a
 `[ForeignKey]` on a column that is not a stored `Guid` or that names a different type than the
-property holds.
+property holds, a `[ForeignKey]` without a type on a column that is not a reference, and
+`[ForeignKey(false)]` or `SetNull` on a child's `Parent`, whose key is always kept.
 
 **What a key changes.**
 
@@ -207,7 +216,9 @@ giving the count; rows written after it are checked. Nucleus never changes rows 
 
 With `ReadOnlySchema`, a missing or changed key makes initialisation fail, as a missing index
 does; one writable start creates them. `RelationalProviderOptions.ForeignKeys` (on by default)
-turns all of it off; the next start drops the keys Nucleus created.
+turns all of it off; the next start drops the keys Nucleus created, and the indexes that existed
+only for them. Index a reference column you still filter on with `Indexed = true`; the same goes
+for a reference marked `[ForeignKey(false)]`.
 
 **On SQLite** a key is part of its column's definition, so a table is created with its keys, a
 column is added with its key, and a table whose keys differ from what the entities need is rebuilt

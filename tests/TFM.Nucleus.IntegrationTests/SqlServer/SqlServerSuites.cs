@@ -51,6 +51,19 @@ namespace TFM.Nucleus.IntegrationTests.SqlServer
     public sealed class SqlServerEnumWhereIntegrationTests(SqlServerFixture fixture) : EnumWhereIntegrationTests(fixture);
 
     [Collection(SqlServerCollection.Name)]
+    public sealed class SqlServerBinaryColumnIntegrationTests(SqlServerFixture fixture) : BinaryColumnIntegrationTests(fixture);
+
+    [Collection(SqlServerCollection.Name)]
+    public sealed class SqlServerEnumAsTextIntegrationTests(SqlServerFixture fixture) : EnumAsTextIntegrationTests(fixture)
+    {
+        protected override string ReplaceWithNumberColumnSql(string table, string column) =>
+            $"ALTER TABLE [dbo].[{table}] DROP COLUMN [{column}]; ALTER TABLE [dbo].[{table}] ADD [{column}] int NULL";
+
+        protected override string DropColumnSql(string table, string column) =>
+            $"ALTER TABLE [dbo].[{table}] DROP COLUMN [{column}]";
+    }
+
+    [Collection(SqlServerCollection.Name)]
     public sealed class SqlServerRowQueryIntegrationTests(SqlServerFixture fixture) : RowQueryIntegrationTests(fixture);
 
     [Collection(SqlServerCollection.Name)]
@@ -129,6 +142,9 @@ namespace TFM.Nucleus.IntegrationTests.SqlServer
 
     [Collection(SqlServerCollection.Name)]
     public sealed class SqlServerNestedIncludeIntegrationTests(SqlServerFixture fixture) : NestedIncludeIntegrationTests(fixture);
+
+    [Collection(SqlServerCollection.Name)]
+    public sealed class SqlServerLinkedObjectBatchIntegrationTests(SqlServerFixture fixture) : LinkedObjectBatchIntegrationTests(fixture);
 
     [Collection(SqlServerCollection.Name)]
     public sealed class SqlServerLoadHookIntegrationTests(SqlServerFixture fixture) : LoadHookIntegrationTests(fixture);

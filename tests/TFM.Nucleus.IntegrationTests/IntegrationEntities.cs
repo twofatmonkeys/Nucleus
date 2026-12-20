@@ -220,6 +220,30 @@ namespace TFM.Nucleus.IntegrationTests
         public string? FilePath { get => GetValue<string>(); set => SetValue(value); }
     }
 
+    /// <summary>The keeper an <see cref="IntCoveredPet"/> points at.</summary>
+    [Deletable(DeleteBehavior.Hard)]
+    public class IntCoverKeeper : CoreObject<IntCoverKeeper>
+    {
+        [DatabaseColumn]
+        public string? Name { get => GetValue<string>(); set => SetValue(value); }
+    }
+
+    /// <summary>
+    /// A reference whose foreign key a [TableIndex] leads with, so the column gets no index of its
+    /// own. Its table is changed under the schema lock by the [TableIndex] suite.
+    /// </summary>
+    [Deletable(DeleteBehavior.Hard)]
+    [TableIndex("KeeperName", nameof(Keeper), nameof(Name))]
+    public class IntCoveredPet : CoreObject<IntCoveredPet>
+    {
+        [DatabaseColumn]
+        public string? Name { get => GetValue<string>(); set => SetValue(value); }
+
+        [LinkedObject]
+        [DatabaseColumn]
+        public IntCoverKeeper? Keeper { get => GetValue<IntCoverKeeper>(); set => SetValue(value); }
+    }
+
     public class IntKindWidget : CoreObject<IntKindWidget>
     {
         [DatabaseColumn]
@@ -230,6 +254,44 @@ namespace TFM.Nucleus.IntegrationTests
 
         [DatabaseColumn]
         public IntWidgetKind? OptionalKind { get => GetValue<IntWidgetKind?>(); set => SetValue(value); }
+    }
+
+    /// <summary>A bounded and an unlimited binary column, declared by ColumnDataType.</summary>
+    [Deletable(DeleteBehavior.Hard)]
+    public class IntBinaryBlob : CoreObject<IntBinaryBlob>
+    {
+        [DatabaseColumn(Indexed = true)]
+        public string? Marker { get => GetValue<string>(); set => SetValue(value); }
+
+        [DatabaseColumn(ColumnDataType.Binary, 16)]
+        public byte[]? Fingerprint { get => GetValue<byte[]>(); set => SetValue(value); }
+
+        [DatabaseColumn(ColumnDataType.LargeBinary)]
+        public byte[]? Photo { get => GetValue<byte[]>(); set => SetValue(value); }
+    }
+
+    public enum IntPaymentKind
+    {
+        Bank = 1,
+        Card = 2,
+        Cash = 3,
+    }
+
+    /// <summary>
+    /// Payments whose kind is stored as its name, as a table another application writes keeps it.
+    /// Its table is changed under the schema lock by the EnumAsText suite.
+    /// </summary>
+    [Deletable(DeleteBehavior.Hard)]
+    public class IntNamedPayment : CoreObject<IntNamedPayment>
+    {
+        [DatabaseColumn(Indexed = true)]
+        public string? Marker { get => GetValue<string>(); set => SetValue(value); }
+
+        [DatabaseColumn(EnumAsText = true)]
+        public IntPaymentKind Kind { get => GetValue<IntPaymentKind>(); set => SetValue(value); }
+
+        [DatabaseColumn(EnumAsText = true)]
+        public IntPaymentKind? Refund { get => GetValue<IntPaymentKind?>(); set => SetValue(value); }
     }
 
     public enum IntWidgetKind
@@ -600,6 +662,46 @@ namespace TFM.Nucleus.IntegrationTests
             HookRuns++;
             SawParent = Parent != null;
         }
+    }
+
+    // ---- References read lazily: LinkedObjectBatchIntegrationTests' own tables ----------------
+
+    [Deletable]
+    public class IntBatchKeeper : CoreObject<IntBatchKeeper>
+    {
+        [DatabaseColumn]
+        public string? Name { get => GetValue<string>(); set => SetValue(value); }
+    }
+
+    /// <summary>A cached type a visit can point at, so a lazy read of it is answered from the cache.</summary>
+    [Cacheable]
+    [Deletable]
+    public class IntBatchBadge : CoreObject<IntBatchBadge>
+    {
+        [DatabaseColumn]
+        public string? Name { get => GetValue<string>(); set => SetValue(value); }
+    }
+
+    /// <summary>A visit to a keeper: rows of one load that point at a few keepers between them.</summary>
+    [Deletable]
+    public class IntBatchVisit : CoreObject<IntBatchVisit>
+    {
+        [DatabaseColumn(Indexed = true)]
+        public string? Marker { get => GetValue<string>(); set => SetValue(value); }
+
+        [LinkedObject]
+        [DatabaseColumn]
+        public IntBatchKeeper? Keeper { get => GetValue<IntBatchKeeper>(); set => SetValue(value); }
+
+        /// <summary>A reference with no foreign key, so the keeper it points at can be deleted.</summary>
+        [LinkedObject]
+        [DatabaseColumn]
+        [ForeignKey(false)]
+        public IntBatchKeeper? Former { get => GetValue<IntBatchKeeper>(); set => SetValue(value); }
+
+        [LinkedObject]
+        [DatabaseColumn]
+        public IntBatchBadge? Badge { get => GetValue<IntBatchBadge>(); set => SetValue(value); }
     }
 
     // ---- Foreign keys: ForeignKeyIntegrationTests' own tables -----------------------------------

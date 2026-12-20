@@ -14,6 +14,12 @@ namespace TFM.Nucleus.Data.Schema
         public const int MaxLength = -1;
 
         /// <summary>
+        /// The length of a <see cref="ColumnDataType.Binary"/> column that gives none: SQL Server's
+        /// largest bounded binary, so it is never unlimited. Engines whose binary has no length ignore it.
+        /// </summary>
+        public const int DefaultBoundedBinaryLength = 8000;
+
+        /// <summary>
         /// The physical column: [DatabaseColumn]'s ColumnName, which defaults to the property's
         /// name. Every statement names the column by it; values bind to the entity by
         /// <see cref="PropertyName"/>.
@@ -53,7 +59,10 @@ namespace TFM.Nucleus.Data.Schema
 
         public readonly bool Unique;
 
-        /// <summary>The column gets an index of its own: declared, or a child's parent column.</summary>
+        /// <summary>
+        /// The column is indexed: declared, or a child's parent column. A parent column that a
+        /// [TableIndex] leads with gets no index of its own (<see cref="HasColumnIndex"/>).
+        /// </summary>
         public readonly bool Indexed;
 
         public readonly bool IndexDescending;
@@ -68,14 +77,39 @@ namespace TFM.Nucleus.Data.Schema
         /// </summary>
         public bool HasForeignKey { get; internal set; }
 
-        /// <summary>True when the column gets an index of its own (plain or unique).</summary>
-        public bool HasColumnIndex => Indexed || Unique || HasForeignKey;
+        /// <summary>The column's [DatabaseColumn] asks for an index of its own (<c>Indexed = true</c>).</summary>
+        public readonly bool IndexDeclared;
+
+        /// <summary>
+        /// The [TableIndex] that serves a lookup by this column alone
+        /// (<see cref="IObjectSchema.GetCoveringTableIndex"/>), or null. The index a column would
+        /// get only because it is a foreign key or a child's parent column is then not created.
+        /// </summary>
+        public string? CoveringTableIndex { get; }
+
+        /// <summary>
+        /// True when the column gets an index of its own (plain or unique): declared, unique, or a
+        /// foreign key or a child's parent column that no [TableIndex] leads with.
+        /// </summary>
+        public bool HasColumnIndex => Unique || IndexDeclared || ((Indexed || HasForeignKey) && CoveringTableIndex is null);
 
         /// <summary>The length is unlimited.</summary>
         public bool IsMax => DataLength == MaxLength;
 
         /// <summary>A value must be converted on its way to the database (enum, linked object, string value type).</summary>
         public bool RequiresCast { get; }
+
+        /// <summary>
+        /// The enum the property holds, a nullable one unwrapped; null for any other type. Worked
+        /// out when asked, not kept, so a column of any other type is no larger for it.
+        /// </summary>
+        public Type? EnumType => TFM.Nucleus.EnumText.EnumTypeOf(PropertySchema.Type);
+
+        /// <summary>
+        /// The column holds an enum as its member's name, in text (<c>EnumAsText</c>). Read from the
+        /// declaration when asked, so a column of any other type is no larger for it.
+        /// </summary>
+        public bool EnumAsText => PropertySchema.DatabaseColumnAttribute?.EnumAsText == true && EnumType != null;
 
         public bool ExistsInDatabase { get; internal set; } = false;
         public bool SchemaMatched { get; internal set; } = false;
@@ -94,20 +128,33 @@ namespace TFM.Nucleus.Data.Schema
             PropertySchema = propertySchema;
             ColumnName = string.IsNullOrWhiteSpace(attr.ColumnName) ? propertySchema.Name : attr.ColumnName;
             Intent = IntentOf(propertySchema);
-            DataLength = attr.DataLength ?? DefaultLength(Intent);
+            DataLength = attr.DataType switch
+            {
+                // Unlimited, whatever length is given: what LargeBinary means.
+                ColumnDataType.LargeBinary => MaxLength,
+                ColumnDataType.Binary => attr.DataLength ?? DefaultBoundedBinaryLength,
+                _ => attr.DataLength ?? (EnumAsText ? NameLength(EnumType!) : DefaultLength(Intent)),
+            };
             Scale = attr.DecimalPlaces ?? DefaultScale(Intent);
             Precision = DataLength - Scale;
             if (DataLength is not null and not MaxLength and <= 0)
                 throw new Exception($"Unable to determine the data size of column '{ColumnName}'.");
             ExternalStorage = attr.ExternalStorage;
+            // SQL Server keeps externally stored bytes in FILESTREAM, which only an unlimited column can be.
+            if (ExternalStorage && attr.DataType == ColumnDataType.Binary && !IsMax)
+                throw new InvalidOperationException(
+                    $"Property '{propertySchema.Name}' on '{owner.FullName}' is ExternalStorage with a bounded Binary column. " +
+                    "Externally stored bytes need an unlimited column: use ColumnDataType.LargeBinary.");
             PrimaryKey = attr.PrimaryKey;
             Unique = attr.Unique;
             FullTextSearch = attr.FullTextSearch;
             // A child's parent column is always indexed: every child load and every cascaded
             // delete filters on it, and without an index each one scans the child table.
             Indexed = attr.Indexed || propertySchema.IsParentObject;
-            ClrType = GetClrType(propertySchema);
-            RequiresCast = WillRequireCast(propertySchema);
+            IndexDeclared = attr.Indexed;
+            CoveringTableIndex = owner.GetCoveringTableIndex(propertySchema);
+            ClrType = EnumAsText ? typeof(string) : GetClrType(propertySchema);
+            RequiresCast = EnumAsText || WillRequireCast(propertySchema);
             IndexDescending = attr.IndexDescending;
 #pragma warning disable CS0618 // kept in step for code compiled against the old field
             IndexSortDescending = IndexDescending;
@@ -128,6 +175,8 @@ namespace TFM.Nucleus.Data.Schema
                 return null;
 
             var type = PropertySchema.Type;
+            if (EnumAsText)
+                return TFM.Nucleus.EnumText.Name(EnumType!, value, $"{PropertySchema.Name}");
             if (type.IsEnum)
                 return Enum.ToObject(type, value);
             if (ClrType == typeof(Guid) && value is ICoreObject icoreObj)
@@ -159,19 +208,59 @@ namespace TFM.Nucleus.Data.Schema
             return false;
         }
 
+        /// <summary>
+        /// The value a query compares this column with, as the column stores it: for an enum stored
+        /// as its name, the member's name, or a list of them, from an enum, its number or a name;
+        /// anything else as it is. A query's value is bound by its column, so the comparison means
+        /// what it says whichever form the column takes.
+        /// </summary>
+        internal object? ToStoredValue(object? value)
+        {
+            if (!EnumAsText || value is null)
+                return value;
+            if (value is System.Collections.IEnumerable list and not string)
+            {
+                var names = new System.Collections.Generic.List<object?>();
+                foreach (var item in list)
+                    names.Add(item is null ? null : TFM.Nucleus.EnumText.Name(EnumType!, item, PropertySchema.Name));
+                return names;
+            }
+            return TFM.Nucleus.EnumText.Name(EnumType!, value, PropertySchema.Name);
+        }
+
+        /// <summary>The length of an enum's name column: 50, or the longest name rounded up to a step of 50.</summary>
+        private static int NameLength(Type enumType)
+        {
+            var longest = 1;
+            foreach (var name in Enum.GetNames(enumType))
+                longest = Math.Max(longest, name.Length);
+            return (longest + 49) / 50 * 50;
+        }
+
         /// <summary>What a property stores: its declared DataType, or else its CLR type.</summary>
         public static ColumnTypeIntent IntentOf(IPropertySchema propertySchema)
         {
             var dt = propertySchema.DatabaseColumnAttribute!.DataType;
+            // An enum stored as its name is text: Unicode when declared so, else ANSI.
+            if (propertySchema.DatabaseColumnAttribute.EnumAsText && TFM.Nucleus.EnumText.EnumTypeOf(propertySchema.Type) != null)
+                return dt == ColumnDataType.Unicode ? ColumnTypeIntent.UnicodeString : ColumnTypeIntent.AnsiString;
             return dt switch
             {
                 ColumnDataType.NotSpecified => IntentOf(propertySchema.Type),
                 ColumnDataType.Date => ColumnTypeIntent.Date,
                 ColumnDataType.Integer => ColumnTypeIntent.Int32,
                 ColumnDataType.Unicode => ColumnTypeIntent.UnicodeString,
+                ColumnDataType.Binary or ColumnDataType.LargeBinary => BinaryIntent(propertySchema, dt),
                 _ => throw new Exception("Unknown property type '" + dt.ToString() + "' unable to select a  matching sql datatype."),
             };
         }
+
+        /// <summary>A Binary or LargeBinary column, which only a byte[] property can be.</summary>
+        private static ColumnTypeIntent BinaryIntent(IPropertySchema propertySchema, ColumnDataType dataType) =>
+            propertySchema.Type == typeof(byte[])
+                ? ColumnTypeIntent.Binary
+                : throw new InvalidOperationException(
+                    $"Property '{propertySchema.Name}' is declared ColumnDataType.{dataType}, but it is a {propertySchema.Type.Name}. Binary columns hold a byte[].");
 
         private static ColumnTypeIntent IntentOf(Type type)
         {

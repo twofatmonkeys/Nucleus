@@ -55,6 +55,7 @@ appears, not in anticipation of one. Interfaces live in `Abstractions`, next to 
 | Shipping projects | `src/Directory.Build.props` | `IsPackable`, doc generation, README, licence and icon packing, symbol policy. |
 | Test projects | `tests/Directory.Build.props` | `IsPackable` false, `IsTestProject`, the xunit and test SDK references. |
 | One package | `src/<Package>/<Package>.csproj` | `PackageId`, `Title`, `RootNamespace`, `Description`, `PackageTags`, dependencies, `InternalsVisibleTo`, embedded resources. |
+| Analyzers (this repo) | `analyzers/Directory.Build.props` | netstandard2.0, `IsPackable` false and the analyzer settings, chained to the repo root, not `src`. `TFM.Nucleus.csproj` builds the analyzer and packs it into `analyzers/dotnet/cs`, the one packing a csproj here does. See AGENTS.md's deviations from the scaffold. |
 
 `tests/Directory.Build.props` imports the repo root file directly, not `src/Directory.Build.props`,
 so no packaging property can reach a test project by accident.
@@ -96,7 +97,8 @@ For an ASP.NET Core only package, drop the `Microsoft.Extensions.*` references a
 
 ## Testing
 
-xunit, one test project per shipping project, multi-targeted. Hand written test doubles over a
+xunit, multi-targeted. The scaffold has one test project per shipping project; this repo has a unit
+project, an integration project, the documentation samples and the analyzer's tests (see AGENTS.md). Hand written test doubles over a
 mocking framework where the behaviour under test is about call counts and exception types, because
 a real handler states the scenario more plainly than mock configuration does.
 

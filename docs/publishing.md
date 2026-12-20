@@ -127,6 +127,8 @@ Do not widen the `TFM.*` rule to cover it.
 - The assembly for each target framework, with embedded pdb and SourceLink metadata.
 - The XML documentation file.
 - `README.md`, `LICENSE.txt`, `icon.png` (at the package root).
+- `docs/modelling.md`, the modelling rules, in every package.
+- In `TFM.Nucleus` only, the modelling analyzer, `analyzers/dotnet/cs/TFM.Nucleus.Analyzers.dll`.
 
 No `.snupkg`. Symbols are embedded, so a separate symbols package would be empty and GitHub Packages
 would reject it anyway.

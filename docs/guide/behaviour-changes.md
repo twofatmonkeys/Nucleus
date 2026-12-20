@@ -3,10 +3,111 @@
 What changed in behaviour, newest first, one section per piece of work. When upgrading, read down
 from the top until you reach a section you have already taken.
 
+## Follow-ups from the documentation review
+
+- **`ColumnDataType.Binary` and `LargeBinary` work.** They failed the schema build. `Binary` is a
+  bounded binary column (`varbinary(8000)` on SQL Server unless a length is given) and
+  `LargeBinary` an unlimited one. Both are for a `byte[]` property only.
+- **A child collection loads through the stack that loaded its parent.** `LoadAsync()` on an
+  excluded or lazy collection, and a lazy collection's first read, use the manager or context that
+  loaded the parent, never the ambient runtime. A collection whose parent was loaded through
+  neither now throws `InvalidOperationException` instead of using the ambient runtime; load it with
+  `IObjectDataManager.LoadChildCollectionAsync`. `ILinkedObjectLoader` has two new members with
+  default bodies that throw `NotSupportedException`.
+- **A row kept from a load no longer keeps the rest of the load in memory.** References are still
+  read for every row together while the load's collection, or a root it returned, is in use.
+- **A test stack's manager logs to the stack.** Its warnings are in `NucleusTestStack.Log`
+  (`TFM.Nucleus.Testing`). A store test that asserts the log holds no warning may now see one, such
+  as a reference read without `Include`.
+- **`EnableAuditLogging` is described as it works:** it routes the change summaries, per entity
+  category or under the manager's, and never silenced them. No behaviour changed.
+
+## Enums stored as their names
+
+- **`[DatabaseColumn(EnumAsText = true)]`**, new, stores an enum property as its member's name in a
+  text column, reads a name back ignoring case, and compares names in queries. See
+  [Enums stored as their names](entities.md#enums-stored-as-their-names).
+- **A schema update that would move an existing enum column between a number and a name is
+  refused**, with a message, and leaves the table as it was; it used to be possible only by hand.
+- **`IDatabaseColumnAttribute.EnumAsText`, `IObjectSchema.HasEnumsStoredAsText` and
+  `ISchemaDialect.HoldsText`** are new interface members with default bodies, so another
+  implementation still compiles. `ColumnSchema.EnumType` and `EnumAsText`, and the `EnumText`
+  helper, are new.
+- **What to change:** nothing. An enum property without `EnumAsText` is stored as its number, as
+  before.
+
+## The modelling rules ship with the packages
+
+- **`TFM.Nucleus` carries an analyzer.** Every project that references it, and declares entities,
+  now gets two warnings where the code breaks a modelling rule: NUC001 for a reference stored as a
+  raw `Guid` ID, and NUC002 for a collection's members saved one at a time in a loop. See
+  [The analyzer](modelling.md#the-analyzer).
+- **A build that treats warnings as errors fails on them** until the code is changed, or their
+  severity is lowered in `.editorconfig` (`dotnet_diagnostic.NUC001.severity = suggestion`) while
+  the entities move over. A project with many raw ID columns will see many at once.
+- **[Modelling rules](modelling.md)** is a new guide page, the rules in full, and every package
+  carries it as `docs/modelling.md`. The README lists them in short.
+- **What to change:** read the warnings. Each names the reference to make a `[LinkedObject]`, or the
+  root to save instead of its members.
+
+## An object's name in a log is guarded
+
+- **A `ToString()` that throws no longer costs the save its object log entries.** It used to drop
+  every entry of the save, with one error logged. The object is now named by its type and ID
+  (`Keeper - {id}`), the other entries are kept, and a warning names the type once.
+- **A `ToString()` that reads an unloaded `[LinkedObject]` no longer runs a query mid-save.** While
+  an object is named for the object log or the `ILogger` audit summary, such a read is refused, and
+  the object is named by its type and ID, with a warning that says to read the ID with
+  `GetLinkedID`. Outside a log, the property loads as before.
+- The same holds for a changed value that holds an entity, which is named by its own `ToString()`.
+- **What to change:** where a warning names a type, make its `ToString()` read references with
+  `GetLinkedID` and do no I/O.
+
+## References read without Include
+
+- **The rows of one load read a reference together.** The first read of a `[LinkedObject]` the
+  load did not include, on any row of a load of several rows, loads it for every row of the load
+  that holds one, in one query, and rows that hold the same ID now share one instance, as an
+  included reference does. It used to be one query a row, each with an instance of its own. A
+  child's `Parent`, read on children loaded on their own, is read the same way. A stream's rows
+  still read their own.
+- **`NucleusOptions.LazyLinkReads`**, new, defaults to `Warn`: such a read now logs a warning once
+  per type and property, naming the `Include` to add. `Allow` silences it; `Throw` refuses the read
+  with the new `LinkNotIncludedException`, for a test host. A read where fewer than two rows of the
+  type in the load hold the reference, a child's `Parent`, `LoadLinkAsync`, a stream's rows and,
+  on the manager, a `[Cacheable]` type are never reported.
+- **`GetLinkedID`**, new, on `CoreObject` and as an extension taking the property
+  (`resident.GetLinkedID(r => r.Keeper)`), reads the ID a reference holds without loading it.
+- **`LoadLinkAsync`**, new, loads a reference on the asynchronous path, on one object or over a
+  list in one query, and keeps it on the object.
+- **`ILinkedObjectLoader`** has four new members (one entity for a holder and property, its async
+  form, and several entities by ID, and its async form), each with a default body that forwards to
+  `LoadLinkedObject(Type, Guid)`, so another implementation still compiles.
+- **What to change:** nothing, but read the warnings. Each names a listing that reads a reference
+  it does not include: add the `Include`. Code that read `Keeper` only for its ID, or kept a raw
+  `Guid` beside the reference to avoid the read, can use `GetLinkedID`.
+
+## A leading [TableIndex] key counts as an index
+
+- **A column a `[TableIndex]` leads with is indexed by it.** A foreign key column (a
+  `[LinkedObject]`, a `[LinkedBy]` key, a `[ForeignKey]` column) and a child's `Parent` column no
+  longer get an index of their own (`NCI_<table>_<column>`) when a `[TableIndex]` leads with them,
+  and the existing one is dropped at the next start. A unique `[TableIndex]` over several keys does
+  not count, because SQL Server filters it to rows whose keys are all set.
+- **A linked collection's key may be indexed by a `[TableIndex]`.** The schema used to refuse a
+  key that only a `[TableIndex]` indexed, and its message now names both ways.
+- **A column declared `Indexed = true` that a `[TableIndex]` also leads with** keeps both indexes,
+  as before, and initialisation now logs a warning naming the two.
+- **`IObjectSchema.GetCoveringTableIndex`** and **`ColumnSchema.IndexDeclared` and
+  `CoveringTableIndex`** are new. The interface member has a default body, so another
+  implementation still compiles.
+- **What to change:** nothing. Where the warning names a column, remove its `Indexed = true` or
+  the `[TableIndex]` it duplicates.
+
 ## Nested includes
 
-- **`ThenInclude`**, new, goes on from an `Include` to what the included rows hold: a lazy
-  collection, a linked collection or a reference, at any depth, in the same round trip, as in
+- **`ThenInclude`**, new, goes on from an `Include` to what the included rows hold: a child
+  collection (lazy or not), a linked collection or a reference, at any depth, in the same round trip, as in
   `.Include(t => t.Residents).ThenInclude(r => r.Keeper)`. See
   [Nested includes](relationships.md#nested-includes).
 - **`LoadOptions.Include` takes dotted paths** (`"Residents.Keeper"`); a path includes every step

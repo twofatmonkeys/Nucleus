@@ -246,6 +246,7 @@ namespace TFM.Nucleus
             _parentObjectProperty = _propertyCache.Values.SingleOrDefault(x => x.IsParentObject);
             _hasParentObject = _parentObjectProperty != null;
             HasLinkedObjects = LinkedObjectProperties.Length > 0;
+            HasEnumsStoredAsText = EnsureEnumsStoredAsTextAreDeclarable();
             IsDatabaseEnabled = !Attribute.IsDefined(Type, typeof(NotStoredAttribute)) && AllDBColumns.Length > 2;
             IsCacheable = Attribute.IsDefined(Type, typeof(CacheableAttribute));
             if (IsCacheable)
@@ -384,6 +385,33 @@ namespace TFM.Nucleus
         bool IObjectSchema.IsDatabaseEnabled => IsDatabaseEnabled;
         bool IObjectSchema.HasParentObject => HasParentObject;
         bool IObjectSchema.HasLinkedObjects => HasLinkedObjects;
+
+        /// <inheritdoc cref="IObjectSchema.HasEnumsStoredAsText"/>
+        public readonly bool HasEnumsStoredAsText;
+
+        bool IObjectSchema.HasEnumsStoredAsText => HasEnumsStoredAsText;
+
+        /// <summary>
+        /// Whether any column is an enum stored as its name, refusing <c>EnumAsText</c> where it
+        /// cannot hold: on a property that is not an enum, and on a <c>[Flags]</c> enum, whose
+        /// combined values have no single name.
+        /// </summary>
+        private bool EnsureEnumsStoredAsTextAreDeclarable()
+        {
+            var any = false;
+            foreach (var property in _propertyCache.Values)
+            {
+                if (property.DatabaseColumnAttribute?.EnumAsText != true)
+                    continue;
+                var enumType = EnumText.EnumTypeOf(property.Type)
+                    ?? throw new ObjectSchemaException($"{Type.Name}.{property.Name} is EnumAsText, but it is a {property.Type.Name}, not an enum.", Type);
+                if (Attribute.IsDefined(enumType, typeof(FlagsAttribute)))
+                    throw new ObjectSchemaException(
+                        $"{Type.Name}.{property.Name} is EnumAsText, but {enumType.Name} is [Flags], whose combined values have no single name to store.", Type);
+                any = true;
+            }
+            return any;
+        }
         bool IObjectSchema.HasNucleusChildCollections => HasNucleusChildCollections;
         bool IObjectSchema.SuppressLogging => SuppressLogging;
         int IObjectSchema.CacheLifetime => CacheLifetime;
@@ -524,10 +552,10 @@ namespace TFM.Nucleus
                         : $"{where} is kept by {manyType.Name}.{name}, a {key.Type.Name}. The key holds the {Type.Name}'s ID: a Guid, a Guid? or a [LinkedObject] typed as {Type.Name}.",
                     Type);
             // Every load of the collection, every include and every refused delete filters on it.
-            if (!key.IsIndexed && !key.IsUnique)
+            if (!key.IsIndexed && !key.IsUnique && ((IObjectSchema)many).GetCoveringTableIndex(key) is null)
                 throw new ObjectSchemaException(
                     $"{where} is kept by {manyType.Name}.{name}, which is not indexed, so every load of the collection would scan {manyType.Name}'s table. " +
-                    "Mark it [DatabaseColumn(Indexed = true)].", Type);
+                    $"Mark it [DatabaseColumn(Indexed = true)], or make it the first key of a [TableIndex] on {manyType.Name}.", Type);
             return key;
         }
 

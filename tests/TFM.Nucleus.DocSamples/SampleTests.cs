@@ -65,6 +65,7 @@ namespace PortlyPrimate
 
             var brenda = await Samples.LazyAndLinkedAsync(Ct);
             Assert.True(await Samples.LoadOptionsAsync(brenda.ID, Ct) >= 3);
+            Assert.Equal(1, await Samples.LinkedObjectReadsAsync(brenda, Ct));
             Assert.Equal(2, await Samples.ChildQueryAsync(brenda, Ct));
             Assert.Equal(1, await Samples.NestedIncludeAsync(Ct));
             Assert.Equal(0, await Samples.RemoveChildAsync(brenda, Ct));
@@ -103,18 +104,18 @@ namespace PortlyPrimate
         [Fact]
         public async Task TheUserProvider_SaysWhoIsSignedInAndFindsAnyoneByID()
         {
-            var brenda = new SanctuaryUser(Guid.NewGuid(), "brenda@example.org", "Brenda", "Keeper", "Brenda Keeper");
-            var colin = new SanctuaryUser(Guid.NewGuid(), "colin@example.org", "Colin", null, "Colin");
+            var mavis = new SanctuaryUser(Guid.NewGuid(), "mavis@portlyprimate.example", "Mavis", null, "Mavis");
+            var colin = new SanctuaryUser(Guid.NewGuid(), "colin@portlyprimate.example", "Colin", null, "Colin");
             var users = new SanctuaryUsers();
-            users.Hire(brenda);
+            users.Hire(mavis);
             users.Hire(colin);
 
             Assert.Null(users.Get());
             await Assert.ThrowsAsync<UserRequiredException>(() => UserSamples.WhoAsync(users, colin.ID, Ct));
             Assert.IsAssignableFrom<NucleusException>(new UserRequiredException());
 
-            users.SignedIn = brenda;
-            Assert.Equal("Hello, Brenda Keeper. Brenda Keeper read a weigh-in by Colin", await UserSamples.WhoAsync(users, colin.ID, Ct));
+            users.SignedIn = mavis;
+            Assert.Equal("Hello, Mavis. Mavis read a weigh-in by Colin", await UserSamples.WhoAsync(users, colin.ID, Ct));
             Assert.EndsWith("someone who has left", await UserSamples.WhoAsync(users, Guid.NewGuid(), Ct));
         }
 
@@ -166,6 +167,16 @@ namespace PortlyPrimate
         }
 
         [Fact]
+        public void LazyLinkReads_CanBeMadeToFail()
+        {
+            var services = new ServiceCollection();
+            Registration.FailOnLazyLinkReads(services);
+            using var provider = services.BuildServiceProvider();
+
+            Assert.Equal(LazyLinkReadPolicy.Throw, provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<NucleusOptions>>().Value.LazyLinkReads);
+        }
+
+        [Fact]
         public void TheObjectLog_CanBeTurnedOff()
         {
             var services = new ServiceCollection();
@@ -174,6 +185,18 @@ namespace PortlyPrimate
 
             Assert.False(provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<NucleusOptions>>().Value.EnableObjectLog);
             Assert.False(provider.GetRequiredService<IObjectLog>().IsEnabled);
+        }
+
+        [Fact]
+        public async Task AnEnumStoredAsText_IsWrittenAndQueriedByName()
+        {
+            await sanctuary.Data.SaveAsync(new GiftShopSale { Method = PaymentMethod.Card, Amount = 12.5m }, Ct);
+
+            var cards = await sanctuary.Data.Get<GiftShopSale>().Where(s => s.Method == PaymentMethod.Card).ToListAsync(Ct);
+            var stored = await sanctuary.Data.Rows<GiftShopSale>(s => s.Method == PaymentMethod.Card).Select(s => s.Method).ToListAsync(Ct);
+
+            Assert.Equal(PaymentMethod.Card, Assert.Single(cards).Method);
+            Assert.Equal("Card", Assert.Single(stored).Get<string>(nameof(GiftShopSale.Method)));
         }
 
         [Fact]
