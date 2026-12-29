@@ -761,6 +761,10 @@ its row in `AnalyzerReleases.Unshipped.md`.
   repo and read what they need from `Directory.Build.props` at run time (`VersionMajor`,
   `PublishToNuGetOrg`, `PublishPrereleaseToNuGetOrg`, `TargetFrameworks`). If something seems to
   need a knob in the workflow, add the property to `Directory.Build.props` and read it instead.
+- **The workflows run on the `dotnet` runner label**, the `TwoFatMonkeys/ci-dotnet` job image,
+  which carries every .NET SDK and runtime, so neither installs .NET per run; a target framework
+  the image lacks fails the "Check target framework runtimes" step by name, so a new one needs its
+  SDK in that image first.
 - **Three release branches, by convention.** `tag-and-release.yml` releases stable from `master`
   and prereleases from `beta` (`-beta.M`) and `alpha` (`-alpha.M`), and fails on any other ref. The
   branch names are fixed across every TFM package repo, not a per repo setting. A prerelease takes
