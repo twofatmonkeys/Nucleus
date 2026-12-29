@@ -21,7 +21,7 @@ namespace TFM.Nucleus.Analyzers
         public const string MemberSavedInLoopId = "NUC002";
 
         private const string Category = "Nucleus.Modelling";
-        private const string Guide = "https://github.com/twofatmonkeys/Nucleus/blob/master/docs/guide/modelling.md";
+        private const string Guide = "https://git.twofatmonkeys.com/twofatmonkeys/Nucleus/src/branch/master/docs/guide/modelling.md";
 
         internal static readonly DiagnosticDescriptor RawReference = new(
             RawReferenceId,

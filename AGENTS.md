@@ -43,10 +43,10 @@ they implement, so a contract change ships with its store instead of forcing a N
 
 | Package | Repo | Store |
 |---|---|---|
-| `TFM.Bindery.Nucleus` | [TFM.Bindery](https://github.com/twofatmonkeys/TFM.Bindery) | `NucleusBinderyStore`, the CMS's page store |
-| `TFM.S3Library.Nucleus` | [TFM.S3Library](https://github.com/twofatmonkeys/TFM.S3Library) | `NucleusS3AssetStore`, the media library's asset metadata |
-| `TFM.Stencil.Nucleus` | [TFM.Stencil](https://github.com/twofatmonkeys/TFM.Stencil) | `NucleusTemplateStore`, Mailroom and Paperwork templates |
-| `TFM.Attribution.Nucleus` | [TFM.Attribution](https://github.com/twofatmonkeys/TFM.Attribution) | `NucleusAttributionStore`, marketing touches and sales |
+| `TFM.Bindery.Nucleus` | [TFM.Bindery](https://git.twofatmonkeys.com/twofatmonkeys/TFM.Bindery) | `NucleusBinderyStore`, the CMS's page store |
+| `TFM.S3Library.Nucleus` | [TFM.S3Library](https://git.twofatmonkeys.com/twofatmonkeys/TFM.S3Library) | `NucleusS3AssetStore`, the media library's asset metadata |
+| `TFM.Stencil.Nucleus` | [TFM.Stencil](https://git.twofatmonkeys.com/twofatmonkeys/TFM.Stencil) | `NucleusTemplateStore`, Mailroom and Paperwork templates |
+| `TFM.Attribution.Nucleus` | [TFM.Attribution](https://git.twofatmonkeys.com/twofatmonkeys/TFM.Attribution) | `NucleusAttributionStore`, marketing touches and sales |
 
 Until November 2026 they shipped from this repo as `TFM.Nucleus.Bindery`, `TFM.Nucleus.S3Library`,
 `TFM.Nucleus.Stencil` and `TFM.Nucleus.Attribution`. Their entities now pin their tables with
@@ -524,8 +524,8 @@ dotnet build TFM.Nucleus.slnx --configuration Release
 dotnet test  TFM.Nucleus.slnx --configuration Release --no-build
 ```
 
-Restore needs `GITHUB_USER` and `GITHUB_TOKEN` in the environment: `nuget.config` reads the
-GitHub Packages credential from them. The only packages restored from that feed are the seven
+Restore needs `FORGEJO_USER` and `FORGEJO_TOKEN` in the environment: `nuget.config` reads the
+Forgejo package registry credential (`git.twofatmonkeys.com`) from them. The only packages restored from that feed are the seven
 released Nucleus packages a pack is compared with (see the baseline rule below); every build
 dependency is an in-repo project reference or comes from nuget.org.
 
@@ -765,7 +765,7 @@ its row in `AnalyzerReleases.Unshipped.md`.
   and prereleases from `beta` (`-beta.M`) and `alpha` (`-alpha.M`), and fails on any other ref. The
   branch names are fixed across every TFM package repo, not a per repo setting. A prerelease takes
   the `N` master would cut next, so it sorts below that stable release, and like a stable release it
-  publishes all seven packages on one version. It gets a tag and a prerelease GitHub release but no
+  publishes all seven packages on one version. It gets a tag and a prerelease Forgejo release but no
   `release/` branch, and reaches nuget.org only when both nuget.org switches are `true`. See
   `docs/versioning.md`.
 - **Evolve the public surface additively.** Two production sites already consume these packages,

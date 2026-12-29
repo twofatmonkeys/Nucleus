@@ -301,10 +301,10 @@ they implement, so a contract change ships with its store instead of forcing a N
 
 | Package | Repo | Store |
 |---|---|---|
-| `TFM.Bindery.Nucleus` | [TFM.Bindery](https://github.com/twofatmonkeys/TFM.Bindery) | `NucleusBinderyStore`, the CMS's page store |
-| `TFM.S3Library.Nucleus` | [TFM.S3Library](https://github.com/twofatmonkeys/TFM.S3Library) | `NucleusS3AssetStore`, the media library's asset metadata |
-| `TFM.Stencil.Nucleus` | [TFM.Stencil](https://github.com/twofatmonkeys/TFM.Stencil) | `NucleusTemplateStore`, Mailroom and Paperwork templates |
-| `TFM.Attribution.Nucleus` | [TFM.Attribution](https://github.com/twofatmonkeys/TFM.Attribution) | `NucleusAttributionStore`, marketing touches and sales |
+| `TFM.Bindery.Nucleus` | [TFM.Bindery](https://git.twofatmonkeys.com/twofatmonkeys/TFM.Bindery) | `NucleusBinderyStore`, the CMS's page store |
+| `TFM.S3Library.Nucleus` | [TFM.S3Library](https://git.twofatmonkeys.com/twofatmonkeys/TFM.S3Library) | `NucleusS3AssetStore`, the media library's asset metadata |
+| `TFM.Stencil.Nucleus` | [TFM.Stencil](https://git.twofatmonkeys.com/twofatmonkeys/TFM.Stencil) | `NucleusTemplateStore`, Mailroom and Paperwork templates |
+| `TFM.Attribution.Nucleus` | [TFM.Attribution](https://git.twofatmonkeys.com/twofatmonkeys/TFM.Attribution) | `NucleusAttributionStore`, marketing touches and sales |
 
 Until November 2026 they shipped from this repo as `TFM.Nucleus.Bindery`, `TFM.Nucleus.S3Library`,
 `TFM.Nucleus.Stencil` and `TFM.Nucleus.Attribution`. Their entities now pin their tables with

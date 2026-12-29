@@ -10,7 +10,7 @@ defect in Nucleus: report it rather than working around it in your code.
 ## Rows a parent owns
 
 - Rows owned by one parent are a `NucleusChildCollection<TChild, TParent>` on the parent and a
-  `CoreChildObject<TChild, TParent>` child. See [Child collections](https://github.com/twofatmonkeys/Nucleus/blob/master/docs/guide/relationships.md#child-collections).
+  `CoreChildObject<TChild, TParent>` child. See [Child collections](https://git.twofatmonkeys.com/twofatmonkeys/Nucleus/src/branch/master/docs/guide/relationships.md#child-collections).
 - Never model them as a root entity with a parent ID column plus a private `List<T>`, and never
   write `Attach*`, `Remove*Line`, `AcknowledgeRemovals` or removal tracking in an entity or a
   store.
@@ -60,14 +60,14 @@ defect in Nucleus: report it rather than working around it in your code.
   reference without one (`[ForeignKey(false)]`, or keys turned off) needs `Indexed = true` if you
   filter on it. A `[TableIndex]` that leads with the column serves as its index, so it gets no
   other, unless that index is unique over several keys on SQL Server; see
-  [Indexes over several columns](https://github.com/twofatmonkeys/Nucleus/blob/master/docs/guide/entities.md#indexes-over-several-columns).
-- See [Linked objects](https://github.com/twofatmonkeys/Nucleus/blob/master/docs/guide/relationships.md#linked-objects).
+  [Indexes over several columns](https://git.twofatmonkeys.com/twofatmonkeys/Nucleus/src/branch/master/docs/guide/entities.md#indexes-over-several-columns).
+- See [Linked objects](https://git.twofatmonkeys.com/twofatmonkeys/Nucleus/src/branch/master/docs/guide/relationships.md#linked-objects).
 
 ## Roots that belong to another root
 
 - Roots that belong to another root (a troop's monkeys) are a
   `NucleusLinkedCollection<TMany, TOne>` on the one, with `[LinkedBy]` naming an indexed key on the
-  many. See [Linked collections](https://github.com/twofatmonkeys/Nucleus/blob/master/docs/guide/relationships.md#linked-collections).
+  many. See [Linked collections](https://git.twofatmonkeys.com/twofatmonkeys/Nucleus/src/branch/master/docs/guide/relationships.md#linked-collections).
 - The key is indexed by `[DatabaseColumn(Indexed = true)]`, by `Unique`, or by being the first key of a
   `[TableIndex]` on the many type that is not unique over several keys. Declare one or the other,
   not both: a column declared `Indexed` that a `[TableIndex]` also leads with keeps two indexes,
@@ -89,7 +89,7 @@ defect in Nucleus: report it rather than working around it in your code.
   no I/O and must not throw: read a reference in it with `GetLinkedID`, never through an unloaded
   property, which reads as null there. One that throws is named by its type and ID instead, with a
   warning. See
-  [How an object is named](https://github.com/twofatmonkeys/Nucleus/blob/master/docs/guide/object-log.md#how-an-object-is-named).
+  [How an object is named](https://git.twofatmonkeys.com/twofatmonkeys/Nucleus/src/branch/master/docs/guide/object-log.md#how-an-object-is-named).
 - `Validate()` runs inside the save too, and the same holds for it and for the messages it builds.
 
 ## Names
