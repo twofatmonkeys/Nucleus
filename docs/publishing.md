@@ -16,6 +16,13 @@ scopes, because every workflow in the organisation can read the secret.
 `--skip-duplicate` is passed on every push: an already published version is skipped on the 409
 rather than failing the run.
 
+Forgejo files a package under the organisation, not a repository, so a package only shows on a
+repo's Packages tab once it is linked to that repo. The release workflow links each package it
+publishes to the repo that published it, the first time it sees one without a link. After that
+the link covers every version, so the step does nothing. It leaves a package linked to another
+repo alone. A failed link is a warning rather than a failed release, because the link only
+affects where the package is listed. The org's Packages tab lists every package either way.
+
 ## Optional: nuget.org
 
 Set `<PublishToNuGetOrg>true</PublishToNuGetOrg>` in `Directory.Build.props`. The release workflow
